@@ -1,5 +1,25 @@
 # Development notes and version history
 
+## 0.13.8 — Recover a stopped Time Entry draft
+
+Resume checks an open Time Entry against the stopped ticket and its planned entries before navigating. If exactly one entry matches, it leaves the draft and chooses Don't Save on the specific Time Entry prompt. Normal saved-row checks then decide whether the entry already exists. It never uses the dialog's Save button. Changed drafts, unknown dialogs and ambiguous forms stop without discarding edits. Ordinary reloads still cancel unsaved-change warnings. No live records were saved during development.
+
+## 0.13.7 — Separate report labels from saved ticket statuses
+
+Daily/Multi-Day items accept reportStatus for a report-only label. CW still saves and verifies finalStatus; the override never becomes a browser status target. Planned and saved reports retain the override. Combined saved reports now preserve a supplied subject so a shared-building report can contain tickets for separate school Sites. Targeted planning/report/workflow checks passed; no live records changed.
+
+## 0.13.6 — Stop Status input after selection
+
+Fixed the status event sequence continuing after GWT hides a picker but leaves its DOM attached. Trailing mouse events can undo a committed selection. The helper now stops when the picker or option becomes hidden, while still supporting pickers that commit on mouse-down, mouse-up or click. An isolated browser fixture failed before the change and passes after it. No live ticket or time save performed during validation.
+
+## 0.13.5 — Show the actual runner failure
+
+Fixed stopped-run copies showing only the last checkpoint when the runner itself throws. Copied results now include the current error, last step, version and diagnostics. Failures remain visible if local storage also fails. Verified evidence is retained, and successful ticket results drop stale error fields. This fixes reporting; it does not establish the cause of the latest live L10 stop.
+
+## 0.13.4 — Retry a reset Status selection once
+
+Saved tickets now get the same bounded Status-field recovery as new tickets when a selection fails to remain after the picker closes. Before retrying, the helper checks the ticket identity, editable field and closed picker again. It never retries Save or creates another time entry as part of this recovery. Persistent failures still stop for review. This addresses the reported L10 completion stop; live recovery requires a retry on the existing saved run.
+
 ## 0.13.3 — Keep selected tickets out of Daily Reports
 
 Release validation: 249 checks passed, 2 optional skipped, zero failures in the sanitized checkout with isolated browser fixtures enabled. No live ConnectWise records changed.
@@ -13,8 +33,6 @@ Added `omitFromEod: true` to Daily and Multi-Day ticket items. Tickets still run
 ## 0.13.2 — Run tab replacement
 
 Added a ConnectWise tab picker and Refresh tabs above Resume on Daily/Multi-Day run pages. Changing tabs retains the saved plan and verified evidence. Resume checks the replacement tab before browser work; active runs lock the picker. Closed configured navigation tabs can recover to a saved or sole valid tab, while ambiguous choices stop. Validation: 13 navigation/workflow checks and the isolated browser recovery fixture passed. The fixture replaced a closed tab among two candidates, retained evidence, resumed on the selected tab, and kept the time Save count at one. No live ConnectWise saves were performed.
-
-
 
 Archived notes from the former README. Entries describe the state at the time; see [README.md](README.md) for current features and setup. Git commits and GitHub Releases also retain development history.
 

@@ -7,6 +7,7 @@ Read README.md and docs/AGENT_PROTOCOL.md before edits or browser operation. See
 - Use the visible signed-in browser. No ConnectWise API or Claude integration.
 - Find existing tickets before creation. Ambiguous matches stop. Check exact time duplicates before each save. Clear email recipients unless explicitly requested.
 - Report saved records only after ID, saved row or status readback verifies them. Keep source tests separate from live saves.
+- Resume may discard a Time Entry draft only after its complete contents match exactly one planned entry on the known stopped ticket. Use Don't Save on the specific Time Entry prompt, then recheck saved rows. Never use that prompt's Save button or discard unknown ticket drafts.
 - IIQ Rake is one-way (IIQ to CW). Search the current CW backlog by the user-configured Resources pattern. Ignore Pending Closure, Completed and Closed at collection, preview and apply. Preserve the preview and manual choices when replacing valid browser tabs; recheck assignment, identity and statuses before each Save. Keep diagnostics copy buttons usable during active runs. Never create tickets or time in a rake run.
 - School acronym mappings are user-managed in Settings and scoped by Company; no school list is built in. Select the configured exact Site and let CW populate its address. Never infer mappings or change notifications.
 - Keep real settings, credentials, user directories, captured pages and browser profiles out of Git. Do not delete .local.

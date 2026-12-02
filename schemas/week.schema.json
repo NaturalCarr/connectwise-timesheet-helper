@@ -61,6 +61,11 @@
           "omitFromEod": {
             "type": "boolean"
           },
+          "reportStatus": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
           "nextStep": {
             "type": "string"
           },

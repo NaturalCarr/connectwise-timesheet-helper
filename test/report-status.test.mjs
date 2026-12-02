@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {planDay} from '../extension/plan.mjs';
+import {plannedReports} from '../extension/planned-eod.mjs';
+import {combinedReports} from '../extension/workflow.mjs';
+import {renderEod} from '../extension/eod-model.mjs';
+test('report-only status does not alter CW status or verification and shared-building subject survives',()=>{
+ const input=JSON.parse(readFileSync(new URL('../examples/daily.example.json',import.meta.url)));
+ input.endOfDay.subject='Shared Building - Daily Report';input.items=input.items.slice(0,1);
+ input.items[0].finalStatus='Completed';input.items[0].reportStatus='On Hold';
+ const settings=JSON.parse(readFileSync(new URL('../ticket-settings.json',import.meta.url)));
+ const plan=planDay(input,settings);assert.equal(plan.tickets[0].completedStatus,'Completed');
+ assert.match(plannedReports(plan)[0].html,/>On Hold<\/td>/);
+ const run={plan,updatedAt:'2026-10-14T22:00:00Z',result:{results:[{ticketId:123,summary:'School - Repair check',status:'completed_verified',ticketStatus:'Completed',entries:plan.tickets[0].timeEntries.map(e=>({...e,status:'saved_verified'}))}]}};
+ const report=combinedReports([run])[0];assert.equal(report.subject,input.endOfDay.subject);assert.equal(report.tickets[0].status,'Completed');assert.match(report.html,/>On Hold<\/td>/);
+ const record={date:input.date,subject:'Test',tickets:[{ticketId:123,status:'Completed',reportStatus:'On Hold',notes:'Checked devices.'}]};
+ assert.throws(()=>renderEod(record,[{ticketId:123,verified:true,status:'On Hold'}]),/saved and verified/);
+ assert.match(renderEod(record,[{ticketId:123,verified:true,status:'Completed'}]),/>On Hold<\/td>/);
+ input.items[0].reportStatus=' ';assert.throws(()=>planDay(input,settings),/reportStatus/);
+});

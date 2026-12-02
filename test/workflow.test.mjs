@@ -21,6 +21,17 @@ test('Resume skips fully confirmed tickets without any browser calls',async()=>{
  const resumed=await executePlan(resumePlan(plan,previous),api,{previous});assert.equal(resumed.ok,true);assert.equal(resumed.results[0].resumeSkipped,true);assert.equal(resumed.results[0].entries[0].status,'saved_verified');assert.deepEqual(api.calls,['new','save']);
 });
 
+test('Resume recovers its draft before ticket navigation and reuses saved time',async()=>{
+ const api=driver();const order=[];
+ api.recoverResumeDraft=async(id,entries)=>{assert.equal(id,123);assert.deepEqual(entries,[entry]);order.push('recover');};
+ api.openTicket=async()=>{order.push('open');return true;};
+ api.findTimeEntries=async()=>[{billable:'B'}];
+ const previous={results:[{ticketId:123,status:'stopped',entries:[{...entry,status:'save_attempted'}]}]};
+ const result=await executePlan(resumePlan(plan,previous),api,{previous});
+ assert.equal(result.ok,true);assert.deepEqual(order,['recover','open']);assert.deepEqual(api.calls,[]);
+ assert.equal(result.results[0].entries[0].status,'existing_verified');
+});
+
 test('changed entries invalidate the completed-ticket skip and require reconciliation',async()=>{
  const api=driver();const previous=await executePlan(plan,api);const changed=resumePlan(plan,previous);changed.tickets[0].timeEntries[0].notes='Changed work notes';api.findTimeEntries=async()=>[];
  const next=await executePlan(changed,api,{previous});assert.equal(next.ok,false);assert.match(next.results[0].error,/missing or ambiguous/);assert.deepEqual(api.calls,['new','save']);

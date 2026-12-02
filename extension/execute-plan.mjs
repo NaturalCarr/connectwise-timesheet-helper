@@ -29,7 +29,7 @@ export async function executePlan(plan, driver, options = {}) {
         return ['saved_verified','existing_verified'].includes(saved?.status) && saved.date===entry.date && saved.start===entry.start && saved.end===entry.end
           && (!saved.sourceSignature || saved.sourceSignature===JSON.stringify(entry));
       });
-    if(finished){Object.assign(result,structuredClone(previous),{resumeSkipped:true});await checkpoint();if(options.onProgress)await options.onProgress({ticketIndex,action:'skip-confirmed-ticket',state:'finished'});continue;}
+    if(finished){Object.assign(result,structuredClone(previous),{resumeSkipped:true});delete result.error;await checkpoint();if(options.onProgress)await options.onProgress({ticketIndex,action:'skip-confirmed-ticket',state:'finished'});continue;}
     let entryIndex = null;
     const call = async (method,...args) => {
       result.step=method; result.entryIndex=entryIndex;
@@ -43,6 +43,9 @@ export async function executePlan(plan, driver, options = {}) {
       return value;
     };
     try {
+      if (previous && driver.recoverResumeDraft) {
+        await call('recoverResumeDraft', previous.ticketId || item.existingTicketId, item.timeEntries);
+      }
       let ticketId;
       let openedByNumber = false;
       if (item.existingTicketId) {
@@ -124,6 +127,7 @@ export async function executePlan(plan, driver, options = {}) {
       }
       result.status = item.completedStatus === 'Completed' ? 'completed_verified' : 'status_changed_verified';
       result.ticketStatus = item.completedStatus;
+      delete result.error;
       await checkpoint();
     } catch (error) {
       if (!result.ticketId && Number.isSafeInteger(error.ticketId)) result.ticketId = error.ticketId;

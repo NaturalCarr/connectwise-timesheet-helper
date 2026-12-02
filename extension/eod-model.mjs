@@ -23,7 +23,8 @@ export function validateEod(record) {
     const key = ticketId ? `id:${ticketId}` : `title:${titleContains.toLowerCase()}`;
     if (seen.has(key)) throw new Error('A ticket reference appears more than once.');
     seen.add(key);
-    return { ticketId, titleContains, omitFromEod:ticket.omitFromEod===true || !cleanEodNotes(ticket.notes), status: ticket.status, notes: cleanEodNotes(ticket.notes),
+    if(ticket.reportStatus!==undefined && (typeof ticket.reportStatus!=='string' || ticket.reportStatus.trim().length>80))throw new Error('Report status must be text up to 80 characters.');
+    return { ticketId, titleContains, reportStatus:ticket.reportStatus?.trim(), omitFromEod:ticket.omitFromEod===true || !cleanEodNotes(ticket.notes), status: ticket.status, notes: cleanEodNotes(ticket.notes),
       nextStep: cleanEodNotes(ticket.nextStep) };
   });
   return { date: record.date, subject: record.subject.trim(), ...normalizeEodExtras(record), tickets };
@@ -46,7 +47,7 @@ export function renderPlannedEod(record) {
 function renderEodTable(plan, verified) {
   const lines = (text) => text.split(/\r?\n/).filter(Boolean).map((line) => `<li>${escape(line)}</li>`).join('');
   return `<h2>${escape(plan.subject)}</h2><p>${escape(plan.date)}</p><table style="border-collapse:collapse;border:1px solid #444;color:#111;background-color:#fff" border="1" cellspacing="0" cellpadding="8"><thead><tr><th style="border:1px solid #444;padding:8px;text-align:left;background-color:#eee">Ticket</th><th style="border:1px solid #444;padding:8px;text-align:left;background-color:#eee">Status</th><th style="border:1px solid #444;padding:8px;text-align:left;background-color:#eee">Notes</th><th style="border:1px solid #444;padding:8px;text-align:left;background-color:#eee">Next Step</th></tr></thead><tbody>${renderVisitTimes(plan)}${plan.tickets.map((ticket, index) => (ticket.omitFromEod || /payroll\s+wrap/i.test(verified[index].summary || ticket.titleContains)) ? '' :
-    `<tr><td style="border:1px solid #444;padding:8px;vertical-align:top">${escape(verified[index].summary || ticket.titleContains || 'Ticket')}</td><td style="border:1px solid #444;padding:8px;vertical-align:top">${escape(ticket.status)}</td><td style="border:1px solid #444;padding:8px;vertical-align:top"><ul>${lines(ticket.notes)}</ul></td><td style="border:1px solid #444;padding:8px;vertical-align:top">${ticket.nextStep ? `<ul>${lines(ticket.nextStep)}</ul>` : 'N/A'}</td></tr>`).join('')}${renderEodExtras(plan, true)}</tbody></table>`;
+    `<tr><td style="border:1px solid #444;padding:8px;vertical-align:top">${escape(verified[index].summary || ticket.titleContains || 'Ticket')}</td><td style="border:1px solid #444;padding:8px;vertical-align:top">${escape(ticket.reportStatus || ticket.status)}</td><td style="border:1px solid #444;padding:8px;vertical-align:top"><ul>${lines(ticket.notes)}</ul></td><td style="border:1px solid #444;padding:8px;vertical-align:top">${ticket.nextStep ? `<ul>${lines(ticket.nextStep)}</ul>` : 'N/A'}</td></tr>`).join('')}${renderEodExtras(plan, true)}</tbody></table>`;
 }
 
 

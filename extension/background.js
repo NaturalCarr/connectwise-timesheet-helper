@@ -9,11 +9,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
   if (message?.action === 'helperBuild') {
-    sendResponse({ ok: true, version: '0.13.3', ticketSaveMethod: 'exact-element' });
+    sendResponse({ ok: true, version: '0.13.8', ticketSaveMethod: 'exact-element' });
     return false;
   }
   const actions = {
     enterNotes,
+    recoverResumeDraft: recoverResumeDraftInTab,
     readIiqStatus: message => readIiqStatusInTab(message),
     listRakeOpenTickets: message => readRakeBoardInTab(message),
     checkRakeEligibility: message => checkRakeEligibilityInTab(message),
@@ -49,7 +50,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   });
   connectwiseActionQueue = pending.catch(() => {});
   pending.then(sendResponse, (error) => sendResponse({ ok: false,
-    error: `[Helper 0.13.3; ${message.action}] ${error.message}`,
+    error: `[Helper 0.13.8; ${message.action}] ${error.message}`,
     ticketId: Number.isSafeInteger(error.ticketId) ? error.ticketId : null }));
   return true;
 });
@@ -742,10 +743,23 @@ function activateExactTicketStatus(ticketId,value) {
  // GWT's option selection is handled on mouse down on its text child.
  // HTMLElement.click() alone on the outer label does not commit this picker.
  for(const type of ['mousedown','mouseup','click']){
-  if(!text.isConnected)break;
+  // GWT may hide rather than detach a committed picker. Do not send more events to it.
+  if(!text.isConnected || !visible(text) || !visible(pickers[0]))break;
   text.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,view:window,button:0,buttons:type==='mousedown'?1:0}));
  }
  return {activated:true};
+}
+
+function verifyTicketStatusRetryContext(ticketId, displayed) {
+ const visible=el=>el.getBoundingClientRect().width>0 && el.getBoundingClientRect().height>0;
+ const header=document.body?.innerText.match(/Service Ticket #(\d+)\s*-/);
+ if(header?.[1]!==String(ticketId))throw new Error('Ticket changed before Status retry. Save was not attempted.');
+ const inputs=[...document.querySelectorAll('input.cw_status')].filter(el=>visible(el) && /^Status\s*:/i.test(el.closest('tr')?.innerText.trim()||''));
+ if(inputs.length!==1 || inputs[0].disabled || inputs[0].readOnly || inputs[0].value!==displayed
+   || [...document.querySelectorAll('.gwt-dropdown-options')].some(visible)) {
+  throw new Error('Status retry context changed or is not editable. Save was not attempted.');
+ }
+ return {verified:true};
 }
 
 async function chooseTicketOptionInTab(tabId, frameId, selector, value, ticketId = null, retryStatus = true) {
@@ -795,8 +809,12 @@ async function chooseTicketOptionInTab(tabId, frameId, selector, value, ticketId
     if (stable >= 4) return { selected: last.displayed };
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  if (selector === 'ticket-status' && !ticketId && retryStatus && last?.count === 1 && !last.pickerOpen) {
-    // Board defaults can reset Status after its first selection. Retry only the unsaved field once.
+  if (selector === 'ticket-status' && retryStatus && last?.count === 1 && !last.pickerOpen && last.displayed) {
+    if(ticketId){
+      const [context]=await executeConnectWiseScript({target,func:verifyTicketStatusRetryContext,args:[String(ticketId),last.displayed]});
+      if(!context?.result?.verified)throw new Error('Status retry context was not verified. Save was not attempted.');
+    }
+    // A delayed form update can reset a selection. Retry this unsaved field once, never Save.
     return chooseTicketOptionInTab(tabId, frameId, selector, value, ticketId, false);
   }
   throw new Error(`${selector} did not retain ${value}: displayed ${JSON.stringify(last?.displayed)}, visible controls ${last?.count ?? 0}, picker open ${Boolean(last?.pickerOpen)}.`);
@@ -2281,6 +2299,69 @@ async function inspectRunDiagnosticsInTab({tabId}) {
   return {ok:true,frames:frames.map(frame=>({frameId:frame.frameId,...frame.result}))};
 }
 
+
+function resumeDraftSurface(action = null) {
+  const visible=el=>el && el.getBoundingClientRect().width>0 && el.getBoundingClientRect().height>0;
+  const prompts=[...document.querySelectorAll('.cw_CwHTML')].filter(el=>visible(el)&&/^Do you want to save your changes to this Time Entry\?$/.test(el.textContent.trim()));
+  const drafts=[...document.querySelectorAll('input.cw_ChargeToTextBox')].filter(visible);
+  const dialogs=[...document.querySelectorAll('.cw_PsaMessageDialogContentViewImpl')].filter(visible);
+  if(action==='leave'){
+    if(dialogs.length || prompts.length || drafts.length!==1)throw new Error('Resume draft navigation is ambiguous.');
+    const back=[...document.querySelectorAll('.cw_ToolbarButton_Back .mm_button')].filter(visible);
+    if(back.length!==1)throw new Error('Expected one visible Time Entry Back button.');
+    back[0].click();return {leaving:true};
+  }
+  if(action){
+    if(prompts.length!==1 || dialogs.length!==1)throw new Error('Resume save prompt changed or is ambiguous.');
+    // The message and footer are siblings in the same GWT dialog window.
+    let root=prompts[0];
+    while(root.parentElement && ![...root.querySelectorAll('.mm_button')].some(el=>visible(el)&&el.innerText.trim().toUpperCase()==="DON'T SAVE"))root=root.parentElement;
+    const buttons=[...root.querySelectorAll('.mm_button')].filter(el=>visible(el)&&el.innerText.trim().toUpperCase()==="DON'T SAVE");
+    if(buttons.length!==1)throw new Error('Expected one Don\'t Save button in the Time Entry prompt.');
+    buttons[0].click();return {discarded:true};
+  }
+  return {draft:drafts.length>0,prompt:prompts.length,dialogs:dialogs.length};
+}
+
+async function recoverResumeDraftInTab({tabId,ticketId,entries}) {
+  await connectwiseTab(tabId);
+  const read=()=>executeConnectWiseScript({target:{tabId,allFrames:true},func:resumeDraftSurface});
+  const surfaces=await read();
+  const active=surfaces.filter(frame=>frame.result?.draft || frame.result?.dialogs || frame.result?.prompt);
+  if(!active.length)return {ok:true,recovered:false};
+  if(!Number.isSafeInteger(ticketId)||ticketId<=0||!Array.isArray(entries)||active.length!==1||!active[0].result.draft)
+    throw new Error('Resume found an unrelated or incomplete draft/dialog. No changes were discarded.');
+  const surface=active[0];
+  if(surface.result.dialogs && (surface.result.dialogs!==1||surface.result.prompt!==1))throw new Error('An unknown dialog needs review before Resume.');
+  const matches=[];
+  for(const entry of entries){
+    const [check]=await executeConnectWiseScript({target:{tabId,frameIds:[surface.frameId]},func:verifyCompleteTimeDraft,args:[String(ticketId),entry]});
+    if(check.result?.verified)matches.push(entry);
+  }
+  if(matches.length!==1)throw new Error('Open Time Entry does not exactly match this saved run. No changes were discarded.');
+  if(!surface.result.prompt){
+    await executeConnectWiseScript({target:{tabId,frameIds:[surface.frameId]},func:resumeDraftSurface,args:['leave']});
+    for(let i=0;i<30;i++){
+      const next=await read();
+      if(next.some(frame=>frame.result?.prompt))break;
+      if(next.every(frame=>!frame.result?.draft&&!frame.result?.dialogs))return {ok:true,recovered:true};
+      if(next.some(frame=>frame.result?.dialogs))throw new Error('An unknown dialog blocked draft recovery.');
+      await new Promise(resolve=>setTimeout(resolve,200));
+    }
+  }
+  {
+    // Recheck immediately before choosing Don't Save; never use this dialog's Save.
+    const [check]=await executeConnectWiseScript({target:{tabId,frameIds:[surface.frameId]},func:verifyCompleteTimeDraft,args:[String(ticketId),matches[0]]});
+    if(!check.result?.verified)throw new Error('Resume draft changed. No changes were discarded.');
+    await executeConnectWiseScript({target:{tabId,frameIds:[surface.frameId]},func:resumeDraftSurface,args:['discard']});
+    for(let i=0;i<30;i++){
+      const after=await read();
+      if(after.every(frame=>!frame.result?.draft&&!frame.result?.dialogs&&!frame.result?.prompt))return {ok:true,recovered:true};
+      await new Promise(resolve=>setTimeout(resolve,200));
+    }
+    throw new Error('The Time Entry prompt did not finish closing. No save was attempted.');
+  }
+}
 
 async function reloadConnectWiseSafely(tabId) {
   await connectwiseTab(tabId);

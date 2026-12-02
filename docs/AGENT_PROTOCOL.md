@@ -1,5 +1,25 @@
 # Agent protocol
 
+## Resume draft recovery (0.13.8)
+
+Before looking up a stopped ticket, the runner checks for an open Time Entry or its save-changes prompt. Recovery requires a known CW ticket ID and exactly one planned entry matching the full time draft, including date, times, notes, work choices, note destination and cleared recipients. Only then may it leave and choose Don't Save. Saved-row duplicate checks still run afterward. Unknown dialogs, incomplete or changed drafts stop for review. Recovery never saves the dialog or bypasses the normal reload guard. Ticket-creation drafts without a verified ticket ID remain blocked. Live UI structure was inspected; production recovery still requires a retry after reload.
+
+## Report-only status (0.13.7)
+
+Optional item reportStatus overrides the label printed in planned/saved reports without changing finalStatus or its required CW verification. Keep actual status and report label separate. Shared report subjects are preserved in combined saved reports; ticket Company/Site stays per item. Local planning and report checks passed; no live saves.
+
+## Stop Status events when the picker closes (0.13.6)
+
+Status activation stops dispatching mouse events as soon as either the text target or its picker becomes hidden/detached. A hidden GWT picker can remain connected, so isConnected alone is insufficient. An isolated browser fixture reproduced Completed reverting to Working Issue Now when trailing events reached that hidden picker; it failed before this fix. Existing stable-value, closed-picker, ticket identity and single-Save verification remain in place. This mechanism matches the user's live observation but still requires live retry confirmation.
+
+## Copyable runner failures (0.13.5)
+
+Runner exceptions now appear in the copied result with the last action, current diagnostic and helper version instead of leaving only the previous checkpoint. The page renders the failure before attempting local persistence. A storage failure retains the original error and adds checkpointError without replacing saved evidence or sending more browser actions. A currently completed ticket no longer carries an earlier stale error in its successful result. Missing actual errors still require the message shown on the run page; a form-control inventory alone does not establish the cause.
+
+## Saved Status reset recovery (0.13.4)
+
+If a saved ticket's Status picker closes but the requested value does not remain, the helper can reselect that unsaved field once. It rechecks the same ticket identity, unique editable Status, unchanged displayed value and closed picker before retrying. Repeated failure stops before Save. There is no automatic repeat of Save, ticket creation or time entry. Resume the original saved run after updating; verified entries remain protected.
+
 ## Report exclusions (0.13.3)
 
 Daily/Multi-Day items accept boolean omitFromEod. True keeps ticket execution and time records intact, excluding the ticket only from planned and saved Daily Reports. Missing means included. Release validation: 249 passed, 2 optional skipped; no live saves.
@@ -12,13 +32,11 @@ Daily/Multi-Day run pages expose a ConnectWise tab picker and Refresh tabs above
 
 Daily/Multi-Day JSON, status selectors and the browser save guard accept `Escalate / Awaiting lead`. `Scheduling Required` remains supported. For IIQ On Hold work, choose Scheduling Required when arranging a visit or Escalate / Awaiting lead when waiting for escalation/direction; do not submit On Hold as a CW status. This update has local validation coverage; no live status save is implied.
 
-
-
 ## Current behavior (0.13.0)
 
 This section takes precedence over older release notes below.
 
-- IIQ Rake starts with current open CW tickets filtered by Resources (for Natural: `*your-login*`). Choose all or newest open tickets, then preview IIQ-to-CW status changes. Pending Closure/Completed/Closed CW records are excluded; historical run records no longer define the backlog.
+- IIQ Rake starts with current open CW tickets filtered by Resources (for Natural: `*ncarr*`). Choose all or newest open tickets, then preview IIQ-to-CW status changes. Pending Closure/Completed/Closed CW records are excluded; historical run records no longer define the backlog.
 
 - Settings manages schoolMappings as an array of {acronym, company, site}. There are no built-in schools. Company scopes each mapping; unknown acronyms retain the configured default. Existing plans are unchanged.
 
@@ -356,7 +374,7 @@ Live investigation confirmed that a recorded CW ticket returned no result in Ope
 
 ## 0.11.0 current assigned-ticket rake
 
-Open a CW Service Board list with the top Location, Business Unit and Service Board selectors set to View All. In IIQ Rake, choose that CW tab and an authenticated IIQ tab, enter your Resources search pattern (Natural uses `*your-login*`), then Scan & preview changes. The Resources pattern is saved locally and is editable for coworkers. Newest means highest CW ticket numbers, not last handled in helper history.
+Open a CW Service Board list with the top Location, Business Unit and Service Board selectors set to View All. In IIQ Rake, choose that CW tab and an authenticated IIQ tab, enter your Resources search pattern (Natural uses `*ncarr*`), then Scan & preview changes. The Resources pattern is saved locally and is editable for coworkers. Newest means highest CW ticket numbers, not last handled in helper history.
 
 The helper clears other column search fields, searches the visible board, waits for fresh result rows, and collects every page. It refuses incomplete or changing counts. If the Next control cannot be identified, increase Rows Per Page to show the full backlog and rescan. Tickets without one IIQ title reference are listed separately, and multiple open CW matches for the same reference still require review. Imported reference JSON also receives the current Resources eligibility check.
 

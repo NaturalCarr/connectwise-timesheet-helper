@@ -7,6 +7,7 @@ import { executePlan } from './execute-plan.mjs';
 import { chooseConnectWiseTab, mainWorkspaceTab } from './navigation.mjs';
 import { allRuns, saveRun, resumePlan, reviewPlan, combinedReports, diagnostic, mergeEvidence, reviewText, correctPendingHuddles } from './workflow.mjs';
 import { attachReportEditor } from './report-editor.mjs';
+import { recordRunnerFailure } from './runner-failure.mjs';
 const $=id=>document.getElementById(id),status=$('status'),output=$('result');
 const mascot=createRunMascot($('run-mascot'));
 const primaryRunButton=$('start-run'),topRunButton=$('start-run-top');
@@ -94,6 +95,9 @@ async function execute(){
   run.browserTabId=tabId;params.set('tabId',String(tabId));await refreshTabs(tabId);
   run.state='running';await saveRun(run);
   const driver = {
+    async recoverResumeDraft(ticketId, entries) {
+      return send('recoverResumeDraft', tabId, { ticketId, entries });
+    },
     async readTicketSummary(ticketId) {
       return (await send('inspectTicket', tabId, { ticketId })).summary;
     },
@@ -171,7 +175,10 @@ async function execute(){
   if(result.ok)await chrome.storage.local.remove('popupDraft:week');
   await showReports();mascot.set(result.ok?'completed':'stopped');
   if(reportResult){const reply={...result};if(result.ok){reply.endOfDays=combinedReports([run]);if(plan.mode==='daily')reply.endOfDay=reply.endOfDays[0];}await reportResult(legacyTicket?{...reply.results?.[0],entry:reply.results?.[0]?.entries?.length===1?reply.results[0].entries[0]:undefined,ok:reply.ok}:reply);}
- }catch(error){mascot.set('stopped');run.state='stopped';run.diagnostics=(run.diagnostics||[]).concat(diagnostic('runner',error));await saveRun(run);status.textContent=error.message;output.textContent=JSON.stringify(run.result||{ok:false,error:error.message},null,2);$('copy-run-result').disabled=false;}
+ }catch(error){mascot.set('stopped');await recordRunnerFailure(run,error,saveRun,result=>{
+   status.textContent=result.error+(result.checkpointError?' Local progress could not be saved: '+result.checkpointError:'');
+   output.textContent=JSON.stringify(result,null,2);$('copy-run-result').disabled=false;
+ });}
  finally{busy=false;$('start-run').disabled=false;$('connectwise-tab').disabled=false;$('refresh-tabs').disabled=false;}
  });
 }

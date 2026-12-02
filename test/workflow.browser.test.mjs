@@ -20,7 +20,7 @@ test('runner survives reload after save, resumes without duplicate and edits com
  window.chrome={storage:{local:storage,session:storage},tabs:{async get(id){if(!liveTabs().includes(id))throw Error('No tab with id: '+id);return {id,url:'https://na.myconnectwise.net/v2025_1/connectwise.aspx'}},async query(){return liveTabs().map(id=>({id,title:'Manage: Ticket '+id,url:'https://na.myconnectwise.net/v2025_1/connectwise.aspx'}))},async update(){},async create(){}},runtime:{getURL:path=>'https://helper.test/'+path,async sendMessage(message){
   values=JSON.parse(localStorage.getItem(key)||'{}');values.actions=(values.actions||[]).concat(message.action);if(message.tabId)values.lastBrowserTab=message.tabId;persist();
   switch(message.action){
-   case 'helperHealth':return {ok:true,pending:0};
+   case 'helperHealth':if(values.failHealth)throw Error('Test background connection interrupted');return {ok:true,pending:0};
    case 'findTickets':return {ok:true,matches:[{ticketId:123}]};
    case 'openTicket':return {ok:true,verified:true};
    case 'inspectTicket':return {ok:true,summary:'T-1 - Work'};
@@ -93,6 +93,15 @@ test('runner survives reload after save, resumes without duplicate and edits com
  assert.match(await page.locator('#totals').textContent(),/Billable 0.25 h/);
  assert.match(await page.locator('#preview').innerText(),/Edited for the email only/);
  await page.screenshot({path:'.local/workflow-history-preview.png',fullPage:true});
+ await page.evaluate(()=>{const state=JSON.parse(localStorage.getItem('test-state'));state.failHealth=true;localStorage.setItem('test-state',JSON.stringify(state));});
+ await page.goto(savedUrl);await page.waitForFunction(()=>!document.getElementById('start-run-top').hidden);
+ await page.locator('#start-run-top').click();
+ await page.waitForFunction(()=>document.getElementById('status').textContent.includes('Test background connection interrupted'));
+ await page.locator('#copy-run-result').click();
+ const failedCopy=JSON.parse(await page.evaluate(()=>window.copied));
+ assert.equal(failedCopy.error,'Test background connection interrupted');assert.equal(failedCopy.ok,false);
+ assert.ok(failedCopy.results[0].entries[0].status.endsWith('_verified'));
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('test-state')).saves),1);
  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

@@ -39,7 +39,7 @@ export function combinedReports(runs) {
   const reportDetails=new Map();
   for(const run of [...runs].sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt))){
     const details=run.plan.mode==='daily'?[{date:run.plan.date,...run.plan.endOfDay}]:(run.plan.endOfDays || []);
-    for(const day of details){const prior=reportDetails.get(day.date)||{};reportDetails.set(day.date,{...prior,...(day.arrivalTime!==undefined?{arrivalTime:day.arrivalTime}:{}),...(day.departureTime!==undefined?{departureTime:day.departureTime}:{}),...(day.docCams!==undefined?{docCams:day.docCams}:{}),...(day.inventory?.length?{inventory:day.inventory}:{}),...(day.purchases?.length?{purchases:day.purchases}:{})});}
+    for(const day of details){const prior=reportDetails.get(day.date)||{};reportDetails.set(day.date,{...prior,...(day.subject?{subject:day.subject}:{}),...(day.arrivalTime!==undefined?{arrivalTime:day.arrivalTime}:{}),...(day.departureTime!==undefined?{departureTime:day.departureTime}:{}),...(day.docCams!==undefined?{docCams:day.docCams}:{}),...(day.inventory?.length?{inventory:day.inventory}:{}),...(day.purchases?.length?{purchases:day.purchases}:{})});}
   }
   const finalStatuses=new Map();
   for(const run of [...runs].sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt)))for(const result of run.result?.results||[]){if(['completed_verified','status_changed_verified'].includes(result.status)&&result.ticketStatus)finalStatuses.set(result.ticketId,{status:result.ticketStatus,at:run.updatedAt});}
@@ -54,7 +54,7 @@ export function combinedReports(runs) {
         if(!entry || !verifiedEntry(saved) || isPayrollWrap(entry)) continue;
         const day=days.get(entry.date)||new Map(); days.set(entry.date,day);
         const key=`${result.ticketId}|${entry.start}|${entry.end}|${entry.notes}`;
-        day.set(key,{ticketId:result.ticketId,summary:result.summary,status:final.status,entry,
+        day.set(key,{ticketId:result.ticketId,summary:result.summary,status:final.status,reportStatus:item.reportStatus,entry,
           notes:workReportNotes(item,run.plan.mode==='daily'?run.plan.endOfDay?.tickets[i]?.notes:entry.notes),
           nextStep:run.plan.mode==='daily'?run.plan.endOfDay?.tickets[i]?.nextStep:entry.followUp});
       }
@@ -64,7 +64,7 @@ export function combinedReports(runs) {
     const tickets=new Map();
     for(const row of entries.values()) {
       const ticket=tickets.get(row.ticketId)||{ticketId:row.ticketId,summary:row.summary,status:row.status,notes:[],nextStep:[]};
-      ticket.summary=row.summary; ticket.status=row.status;
+      ticket.summary=row.summary; ticket.status=row.status; ticket.reportStatus=row.reportStatus;
       if(row.notes && !ticket.notes.includes(row.notes))ticket.notes.push(row.notes);
       if(row.nextStep && !ticket.nextStep.includes(row.nextStep))ticket.nextStep.push(row.nextStep);
       tickets.set(row.ticketId,ticket);

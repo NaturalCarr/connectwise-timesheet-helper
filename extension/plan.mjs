@@ -260,6 +260,7 @@ export function planWeek(input, settings) {
     }
     const base = planWorkItem(item, settings);
     if (item.omitFromEod !== undefined && typeof item.omitFromEod !== 'boolean') throw new Error(`Item ${itemIndex + 1}: omitFromEod must be a boolean.`);
+    if(item.reportStatus!==undefined && (typeof item.reportStatus!=='string' || !item.reportStatus.trim() || item.reportStatus.trim().length>80))throw new Error(`Item ${itemIndex + 1}: reportStatus must be nonempty text up to 80 characters.`);
     const issueRecordId = clean(item.recordId);
     if (item.recordId !== undefined && !issueRecordId) throw new Error(`Item ${itemIndex + 1} recordId must be a nonempty string.`);
     if (issueRecordId && seenRecordIds.has(issueRecordId)) throw new Error(`Duplicate recordId: ${issueRecordId}.`);
@@ -307,7 +308,7 @@ export function planWeek(input, settings) {
     const { timeEntry: _unused, ...ticket } = base;
     if (item.finalStatus !== undefined && !eodStatuses.includes(item.finalStatus)) throw new Error(`Item ${itemIndex + 1}: unsupported finalStatus.`);
     return { ...ticket, completedStatus: item.finalStatus || ticket.completedStatus, recordId: issueRecordId || null, context: item.context || null,
-      sourceRecordIds, timeEntries, omitFromEod: item.omitFromEod === true, requiresTimeEntryDetails: false };
+      sourceRecordIds, timeEntries, reportStatus:clean(item.reportStatus), omitFromEod: item.omitFromEod === true, requiresTimeEntryDetails: false };
   });
   const steps = tickets.flatMap((ticket, ticketIndex) => [
     { action: ticket.action, ticketIndex },

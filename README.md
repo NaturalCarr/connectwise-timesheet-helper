@@ -32,6 +32,8 @@ For updates, replace the files in the same folder, click **Reload** on the Exten
 
 After a stop, use **Resume** or **Continue selected changes to CW**. If a CW tab was closed, choose its replacement in the run page's **ConnectWise tab** picker, then Resume. Don't rerun the original full JSON after a partial save. Clipboard icons copy diagnostics, including the active step.
 
+Resume can leave an unfinished Time Entry and handle its save-changes prompt when the entire draft matches the saved run. It checks saved time again before continuing. Different edits or unknown prompts stop for review.
+
 Set `omitFromEod: true` on a Daily or Multi-Day ticket item to keep its time and ticket details while leaving it out of the Daily Report.
 
 ## School acronyms

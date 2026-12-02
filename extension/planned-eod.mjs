@@ -12,7 +12,7 @@ export function plannedReports(plan) {
    const daily=plan.mode==='daily'?plan.endOfDay?.tickets[index]:null;
    const notes=workReportNotes({...item,timeEntries:item.timeEntries},daily?.notes || entries.map(e=>e.notes).join('\n'));
    if(!notes)return;
-   tickets.push({titleContains:'planned-row-'+index,summary:item.ticket.summary,status:item.completedStatus || item.ticket.status,notes,nextStep:cleanEodNotes(daily?.nextStep || entries.map(e=>e.followUp || '').filter(Boolean).join('\n'))});
+   tickets.push({titleContains:'planned-row-'+index,summary:item.ticket.summary,status:item.completedStatus || item.ticket.status,reportStatus:item.reportStatus,notes,nextStep:cleanEodNotes(daily?.nextStep || entries.map(e=>e.followUp || '').filter(Boolean).join('\n'))});
   });
   const report={date,subject:details?.subject || 'Daily Report - '+date,arrivalTime:details?.arrivalTime,departureTime:details?.departureTime,docCams:details?.docCams,inventory:details?.inventory || [],purchases:details?.purchases || [],tickets,verification:'planned'};
   return {...report,html:renderPlannedEod(report)};
