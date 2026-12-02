@@ -57,6 +57,9 @@ export async function executeTicket(plan, driver, checkpoint = null) {
     }
     if(driver.ensureTicketCompany && await driver.ensureTicketCompany(ticketId,plan.ticket)!==true)throw new Error('Ticket Company was not verified.');
     if (plan.ticket.schoolSite && await driver.ensureTicketSite(ticketId, plan.ticket.site, plan.ticket.company) !== true) throw new Error('School Site was not verified.');
+    if (plan.ticket.requestor || plan.ticket.dueDate || plan.ticket.classification) {
+      if (!driver.ensureTicketQuality || await driver.ensureTicketQuality(ticketId, plan.ticket) !== true) throw new Error('Ticket requestor, due date or classification was not verified.');
+    }
     // Re-read saved time before resuming final status; a checkpoint is not proof.
     if (checkpoint?.entry && ['saved_verified', 'existing_verified'].includes(checkpoint.entry.status) && plan.timeEntry) {
       const matches = await driver.findTimeEntries(ticketId, plan.timeEntry);

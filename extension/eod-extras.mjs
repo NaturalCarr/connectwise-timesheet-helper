@@ -28,6 +28,11 @@ export function normalizeEodExtras(value = {}) {
  if(!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Daily Report details must be an object.');
  if(value.inventory !== undefined && !Array.isArray(value.inventory)) throw new Error('Inventory must be an array.');
  if(value.purchases !== undefined && !Array.isArray(value.purchases)) throw new Error('Purchases must be an array.');
+ if(value.reportEntries !== undefined && !Array.isArray(value.reportEntries))throw new Error('reportEntries must be an array.');
+ const reportEntries=(value.reportEntries||[]).map(row=>{
+  if(!row || ['title','status','notes'].some(key=>typeof row[key]!=='string'||!row[key].trim()) || (row.nextStep!==undefined&&typeof row.nextStep!=='string'))throw new Error('Report-only entries require title, status and notes.');
+  return {title:row.title.trim(),status:row.status.trim(),notes:row.notes.trim(),nextStep:row.nextStep?.trim()||''};
+ });
  const inventory = (value.inventory || []).map(row => {
   if(!row || typeof row.item !== 'string' || !row.item.trim()) throw new Error('Each inventory row needs an item name.');
   let count = row.count;
@@ -40,7 +45,7 @@ export function normalizeEodExtras(value = {}) {
  });
  const grouped=[];
  for(const row of inventory){const prior=grouped.find(other=>other.item.toLowerCase()===row.item.toLowerCase());if(prior)prior.count+=', '+row.count;else grouped.push({...row});}
- const result={...normalizeVisitTimes(value),inventory:grouped,purchases:value.purchases || [],...(value.docCams!==undefined?{docCams:normalizeDocCams(value.docCams)}:{})}; renderEodExtras(result); return result;
+ const result={...normalizeVisitTimes(value),inventory:grouped,purchases:value.purchases || [],...(value.reportEntries!==undefined?{reportEntries}:{}),...(value.docCams!==undefined?{docCams:normalizeDocCams(value.docCams)}:{})}; renderEodExtras(result); return result;
 }
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function renderEodExtras(record, integrated = false) {
@@ -50,6 +55,8 @@ export function renderEodExtras(record, integrated = false) {
  const purchases = (record.purchases || []).filter(row => row.item || row.quantity || row.url || row.reason);
  let html = inventory.length ? '<h3>Inventory</h3>'+table('<tr><th style="'+cell+'">Item</th><th style="'+cell+'">Count / details</th></tr>'+inventory.map(row => '<tr><td style="'+cell+'">'+escape(row.item)+'</td><td style="'+cell+'">'+escape(formatInventoryCount(row.count))+'</td></tr>').join('')) : '';
  if(integrated) html = inventory.length ? '<tr><th colspan="4" style="'+cell+';background-color:#eee">Inventory</th></tr>'+inventory.map(row => '<tr><th colspan="2" style="'+cell+'">'+escape(row.item)+'</th><td colspan="2" style="'+cell+'">'+escape(formatInventoryCount(row.count))+'</td></tr>').join('') : '';
+ const reportRows=(record.reportEntries||[]).map(row=>'<tr>'+[row.title,row.status,row.notes,row.nextStep||'N/A'].map(value=>'<td style="'+cell+'">'+escape(value).replace(/\n/g,'<br>')+'</td>').join('')+'</tr>').join('');
+ if(reportRows)html=(integrated?reportRows:table(reportRows))+html;
  const docCams=normalizeDocCams(record.docCams);
  if(docCams){const left='<strong>DocCams (In Use)</strong>: '+(docCams.inUse===undefined?'Not recorded':docCams.inUse);
  const right='<strong>DocCam needed In</strong>: '+(docCams.neededIn===undefined?'Not recorded':docCams.neededIn.length?docCams.neededIn.map(escape).join(', '):'None');

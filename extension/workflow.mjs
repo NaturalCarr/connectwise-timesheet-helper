@@ -39,6 +39,7 @@ export function combinedReports(runs) {
   const reportDetails=new Map();
   for(const run of [...runs].sort((a,b)=>a.updatedAt.localeCompare(b.updatedAt))){
     const details=run.plan.mode==='daily'?[{date:run.plan.date,...run.plan.endOfDay}]:(run.plan.endOfDays || []);
+    for(const day of details)if(day.reportEntries!==undefined){const prior=reportDetails.get(day.date)||{};reportDetails.set(day.date,{...prior,reportEntries:day.reportEntries});}
     for(const day of details){const prior=reportDetails.get(day.date)||{};reportDetails.set(day.date,{...prior,...(day.subject?{subject:day.subject}:{}),...(day.arrivalTime!==undefined?{arrivalTime:day.arrivalTime}:{}),...(day.departureTime!==undefined?{departureTime:day.departureTime}:{}),...(day.docCams!==undefined?{docCams:day.docCams}:{}),...(day.inventory?.length?{inventory:day.inventory}:{}),...(day.purchases?.length?{purchases:day.purchases}:{})});}
   }
   const finalStatuses=new Map();
@@ -76,7 +77,10 @@ export function combinedReports(runs) {
 }
 export function renderReport(record) {if(record.verification==='planned')return renderPlannedEod(record);return renderEod(record,record.tickets.map(row=>({...row,verified:true})));}
 export async function allRuns() { const data=await chrome.storage.local.get(null);return Object.entries(data).filter(([key])=>key.startsWith('runHistory:')).map(([,value])=>value).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)); }
-export async function saveRun(run) {run.updatedAt=new Date().toISOString();await chrome.storage.local.set({[`runHistory:${run.id}`]:run});}
+export async function saveRun(run) {
+ if(chrome.storage.local.get && (await chrome.storage.local.get('deletedRun:'+run.id))['deletedRun:'+run.id])throw new Error('This validated run was deleted. Open the replacement run from History.');
+ run.updatedAt=new Date().toISOString();await chrome.storage.local.set({[`runHistory:${run.id}`]:run});
+}
 export const defaultPresets=[{id:'huddle',name:'Morning huddle',workType:'Onsite Support',workRole:'Onsite Engineer',notes:'Attended the morning huddle.',billable:'B'},{id:'ops',name:'Ops check-in',workType:'Onsite Support',workRole:'Onsite Engineer',notes:'Checked in with the Ops team.',billable:'AUTO'},{id:'lunch',name:'Lunch',workType:'Payroll Wrap',workRole:'Onsite Engineer',notes:'Lunch break.',billable:'AUTO'}];
 export function diagnostic(action,error,ticketId=null) {return {time:new Date().toISOString(),action,ticketId,message:String(error.message||error).replace(/https?:\/\/\S+/g,'[URL removed]').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[email removed]').replace(/(token|password|cookie|authorization)\s*[:=]\s*\S+/gi,'$1=[redacted]').slice(0,1500),helperVersion:globalThis.chrome?.runtime?.getManifest?.().version || '0.9.21'};}
 

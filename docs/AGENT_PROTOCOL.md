@@ -1,5 +1,19 @@
 # Agent protocol
 
+## Delete unused validations (0.14.2)
+
+History and the run review can delete a ready validation with no result, evidence, progress or diagnostics. Deletion takes the browser-run lock and rechecks fresh storage. A local deletedRun undo copy is saved before runHistory removal; History restores the most recent deletion without overwriting another record. Running/stopped/completed or uncertain work remains protected. Cached runner pages check deletion before browser work, and saveRun won't resurrect a deleted record. Deletion never calls CW or changes ticket/time records.
+
+## Report-only entries (0.14.1)
+
+Optional endOfDay.reportEntries holds title/status/notes/nextStep rows for the report only. It never adds execution tickets or time entries. Use it to show work separately while retaining its time under DITL. Only include user-supplied work facts.
+
+## Ticket data quality (0.14.0)
+
+Ticket, Daily and Multi-Day work records accept requestor {email,name?}, dueDate YYYY-MM-DD, and classification {board,type,subtype,item}. Explicit classification overrides the configured creation Board/Type/Subtype and includes Item before creation Save. Saved tickets receive the full path in dependency order, with parent checks after each choice. Requestor selection requires one active exact email match in the configured Company. Names may differ; names alone never select a person. Due dates use supplied deadlines only. Omitted fields remain untouched. Rake has no quality-field writes.
+
+Quality corrections clear recipients, send one Save, wait for confirmation, reload and verify every requested field before time entry. An uncertain save blocks another attempt in the same document. Unknown controls, changed Company, missing/duplicate contact matches, or invalid dependent options stop. Local browser fixtures cover email/name differences, duplicates and stale classifications; the live contact lookup was tested without saving. Full live correction/save remains unverified.
+
 ## Resume draft recovery (0.13.8)
 
 Before looking up a stopped ticket, the runner checks for an open Time Entry or its save-changes prompt. Recovery requires a known CW ticket ID and exactly one planned entry matching the full time draft, including date, times, notes, work choices, note destination and cleared recipients. Only then may it leave and choose Don't Save. Saved-row duplicate checks still run afterward. Unknown dialogs, incomplete or changed drafts stop for review. Recovery never saves the dialog or bypasses the normal reload guard. Ticket-creation drafts without a verified ticket ID remain blocked. Live UI structure was inspected; production recovery still requires a retry after reload.

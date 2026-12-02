@@ -10,6 +10,7 @@ A browser extension for ConnectWise tickets, timesheets, and Daily Reports. Uses
 - **History and Resume:** continue stopped runs without repeating confirmed work.
 - **IIQ Rake:** read Incident IQ statuses and apply selected changes to your assigned CW tickets. Pending Closure, Completed, and Closed are ignored. Replace browser tabs and continue without a full rescan.
 - **Personal settings:** keep your Ticket Owner and ticket defaults locally. Shared examples use fictional settings.
+- **Ticket details:** JSON can supply an IIQ requestor email, an applicable due date and the full Board → Type → Subtype → Item path. Contact matches and dependent selections are checked before saving.
 
 The helper checks for duplicates and verifies saved records. Ambiguous matches or unverified saves stop for review.
 
@@ -33,6 +34,8 @@ For updates, replace the files in the same folder, click **Reload** on the Exten
 After a stop, use **Resume** or **Continue selected changes to CW**. If a CW tab was closed, choose its replacement in the run page's **ConnectWise tab** picker, then Resume. Don't rerun the original full JSON after a partial save. Clipboard icons copy diagnostics, including the active step.
 
 Resume can leave an unfinished Time Entry and handle its save-changes prompt when the entire draft matches the saved run. It checks saved time again before continuing. Different edits or unknown prompts stop for review.
+
+If revised JSON replaces an unused validation, choose **Delete validated run** on its review page or History card. **Undo last deletion** in History restores it, including after a reload. Runs that have started or contain evidence are protected. Deleting a validation doesn't change ConnectWise.
 
 Set `omitFromEod: true` on a Daily or Multi-Day ticket item to keep its time and ticket details while leaving it out of the Daily Report.
 

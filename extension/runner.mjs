@@ -8,6 +8,7 @@ import { chooseConnectWiseTab, mainWorkspaceTab } from './navigation.mjs';
 import { allRuns, saveRun, resumePlan, reviewPlan, combinedReports, diagnostic, mergeEvidence, reviewText, correctPendingHuddles } from './workflow.mjs';
 import { attachReportEditor } from './report-editor.mjs';
 import { recordRunnerFailure } from './runner-failure.mjs';
+import {canDeleteValidatedRun,deleteValidatedRun,restoreValidatedRun,assertRunAvailable} from './run-delete.mjs';
 const $=id=>document.getElementById(id),status=$('status'),output=$('result');
 const mascot=createRunMascot($('run-mascot'));
 const primaryRunButton=$('start-run'),topRunButton=$('start-run-top');
@@ -83,6 +84,8 @@ async function execute(){
  if(!lock){mascot.set('stopped');status.textContent='Another helper run is active. Finish or stop it before starting this run.';return;}
  busy=true;mascot.set('working');$('start-run').disabled=true;$('connectwise-tab').disabled=true;$('refresh-tabs').disabled=true;
  try{
+  await assertRunAvailable(run.id,chrome.storage.local);
+  $('delete-validated-run')?.remove();
   status.textContent='Checking helper background connection…';
   await checkBackground(chrome.runtime);
   const plan=resumePlan(run.plan,run.evidence||run.result);
@@ -95,6 +98,9 @@ async function execute(){
   run.browserTabId=tabId;params.set('tabId',String(tabId));await refreshTabs(tabId);
   run.state='running';await saveRun(run);
   const driver = {
+    async ensureTicketQuality(ticketId, ticket) {
+      return (await send('ensureTicketQuality', tabId, {ticketId,ticket})).verified;
+    },
     async recoverResumeDraft(ticketId, entries) {
       return send('recoverResumeDraft', tabId, { ticketId, entries });
     },
@@ -208,6 +214,18 @@ async function main(){
  status.textContent='Review planned lookups, statuses, time totals, gaps and billing below. AUTO billing remains unknown until read from ConnectWise.';
  if(run.result){output.textContent=JSON.stringify(run.result,null,2);$('copy-run-result').disabled=false;}
  await showReports();$('start-run').onclick=execute;
+ if(canDeleteValidatedRun(run)){
+  const remove=document.createElement('button');remove.type='button';remove.id='delete-validated-run';remove.textContent='Delete validated run';
+  primaryRunButton.insertAdjacentElement('afterend',remove);
+  remove.onclick=async()=>{try{
+   await deleteValidatedRun(run.id,chrome.storage.local,navigator.locks);
+   primaryRunButton.disabled=true;remove.remove();$('connectwise-tab').disabled=true;$('refresh-tabs').disabled=true;
+   status.textContent='Validated run deleted. Open the revised JSON or use Undo.';
+   const undo=document.createElement('button');undo.type='button';undo.textContent='Undo deletion';
+   undo.onclick=async()=>{try{await restoreValidatedRun(run.id,chrome.storage.local,navigator.locks);location.reload();}catch(error){status.textContent=error.message;}};
+   primaryRunButton.insertAdjacentElement('afterend',undo);
+  }catch(error){status.textContent=error.message;}};
+ }
  if(reportResult)await execute();
 }
 main().catch(async error=>{mascot.set('stopped');status.textContent='Run stopped: '+error.message;output.textContent=JSON.stringify({ok:false,error:error.message},null,2);$('copy-run-result').disabled=false;});

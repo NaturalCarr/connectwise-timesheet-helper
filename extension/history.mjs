@@ -1,10 +1,20 @@
 import { recoverInterruptedRuns } from './run-health.mjs';
 import { allRuns, combinedReports, reviewPlan, verifiedEntry, renderReport } from './workflow.mjs';
 import { attachReportEditor } from './report-editor.mjs';
+import {canDeleteValidatedRun,deleteValidatedRun,restoreValidatedRun} from './run-delete.mjs';
 const $=id=>document.getElementById(id);
 let storedRuns=[],pageIndex=0,loadVersion=0;const pageSize=6;
 const duration=minutes=>Math.floor(minutes/60)+'h '+Math.round(minutes%60)+'m';
 const make=(tag,className,text)=>{const el=document.createElement(tag);if(className)el.className=className;if(text!==undefined)el.textContent=text;return el;};
+async function showLatestUndo(){
+ $('undo-deleted-run')?.remove();
+ const data=await chrome.storage.local.get(null);
+ const deleted=Object.entries(data).filter(([key,value])=>key.startsWith('deletedRun:')&&canDeleteValidatedRun(value?.run)).sort((a,b)=>b[1].deletedAt.localeCompare(a[1].deletedAt))[0];
+ if(!deleted)return;
+ const undo=make('button','','Undo last deletion');undo.id='undo-deleted-run';undo.type='button';
+ undo.onclick=async()=>{try{await restoreValidatedRun(deleted[1].run.id,chrome.storage.local,navigator.locks);await load();}catch(error){$('history-status').textContent=error.message;}};
+ $('history-status').append(undo);
+}
 function renderRuns(){
  const query=$('run-search').value.trim().toLowerCase(),filter=$('run-filter').value;
  const matches=storedRuns.filter(run=>{const state=run.state||'ready';const content=[run.plan?.date,run.plan?.weekStart,...(run.plan?.tickets||[]).map(t=>t.ticket?.summary),...(run.result?.results||[]).map(t=>t.ticketId)].join(' ').toLowerCase();return (!query||content.includes(query))&&(filter==='all'||filter==='unfinished'&&state!=='completed'||filter===state);});
@@ -18,6 +28,15 @@ function renderRuns(){
   const checkpoint=new Date(run.updatedAt);const updated=Number.isNaN(checkpoint.getTime())?'Unknown':checkpoint.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   info.append(dateLabel,title,badge,make('p','',items.length+' ticket'+(items.length===1?'':'s')+' · '+verified+'/'+planned+' time entries verified · Updated '+updated));
   const link=make('a','button-link'+(state==='stopped'?' primary':''),state==='completed'?'View results':state==='ready'?'Review run':state==='running'?'Open run':'Resume run');link.href='runner.html#source=history&runId='+encodeURIComponent(run.id);head.append(info,link);article.append(head);
+  if(canDeleteValidatedRun(run)){
+   const remove=make('button','','Delete validated run');remove.type='button';
+   remove.onclick=async()=>{remove.disabled=true;try{
+    await deleteValidatedRun(run.id,chrome.storage.local,navigator.locks);await load();
+    $('history-status').replaceChildren(document.createTextNode('Validated run deleted. '));
+    await showLatestUndo();
+   }catch(error){$('history-status').textContent=error.message;remove.disabled=false;}};
+   article.append(remove);
+  }
   const details=make('details'),summary=make('summary','','Tickets and progress'),list=make('ul','run-tickets');
   items.forEach((item,index)=>{const result=results[index],row=make('li');row.append(make('span','',item.ticket?.summary||'Untitled ticket'),make('small','',(result?.ticketId?'#'+result.ticketId+' · ':'')+(result?.status?.replaceAll('_',' ')||'Not started')));list.append(row);});details.append(summary,list);article.append(details);$('runs').append(article);
  }
@@ -37,7 +56,7 @@ async function load(){const version=++loadVersion;$('refresh').disabled=true;$('
  const sources=new Map();for(const r of reports)for(const t of r.tickets)sources.set(r.date+'|'+t.ticketId,JSON.stringify([t.notes,t.nextStep]));
  for(const report of reports){const key='eodDraft:'+report.date,overrides=(await chrome.storage.local.get(key))[key]||{};if(version!==loadVersion)return;for(const row of report.tickets){const o=overrides[row.ticketId];if(o?.source===sources.get(report.date+'|'+row.ticketId)){row.notes=o.notes;row.nextStep=o.nextStep;}}report.html=renderReport(report);}
  attachReportEditor(reports,{select:$('dates'),preview:$('preview'),editor:$('editor'),copy:$('copy'),status:$('status'),onSave:async report=>chrome.storage.local.set({['eodDraft:'+report.date]:Object.fromEntries(report.tickets.map(t=>[t.ticketId,{notes:t.notes,nextStep:t.nextStep,source:sources.get(report.date+'|'+t.ticketId)}]))})});$('status').textContent='';
- }catch(error){$('history-status').textContent=error.message;}finally{if(version===loadVersion)$('refresh').disabled=false;}
+ }catch(error){$('history-status').textContent=error.message;}finally{if(version===loadVersion){$('refresh').disabled=false;await showLatestUndo();}}
 }
 for(const el of [$('run-search'),$('run-filter')])el.addEventListener(el.tagName==='INPUT'?'input':'change',()=>{pageIndex=0;renderRuns();});
 $('previous-page').onclick=()=>{pageIndex--;renderRuns();};$('next-page').onclick=()=>{pageIndex++;renderRuns();};$('refresh').onclick=load;

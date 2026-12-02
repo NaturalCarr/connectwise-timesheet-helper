@@ -2,6 +2,7 @@ import { mappedSchoolSite, settingsWithJsonSchools } from './school-mappings.mjs
 import { normalizeTicketTitle } from './ticket-title.mjs';
 import { workReportNotes } from './payroll-report.mjs';
 import { normalizeEodExtras } from './eod-extras.mjs';
+import { ticketQuality } from './ticket-quality.mjs';
 const clean = (value) => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
 const cleanBlock = (value) => typeof value === 'string' ? value.trim() : '';
 import { eodStatuses } from './eod-model.mjs';
@@ -84,15 +85,16 @@ export function planWorkItem(item, settings) {
   const titleContains = clean(item.titleContains);
   if (item.titleContains !== undefined && (!titleContains || /[*?]/.test(titleContains))) throw new Error('titleContains must be nonempty literal text without search wildcards.');
   const baseSummary = issue ? (school ? `${school} - ${issue}` : issue) : titleContains || `Ticket #${existingTicketId}`;
+  const quality = ticketQuality(item);
   const summary = titleContains && !baseSummary.toLowerCase().includes(titleContains.toLowerCase())
     ? `${baseSummary} - ${titleContains}` : baseSummary;
   const ticket = normalizeTicketTitle({
     company: clean(settings.company),
     contact: clean(settings.contact),
-    board: clean(settings.board),
+    board: quality.classification?.board || clean(settings.board),
     status: clean(settings.status),
-    type: clean(settings.type),
-    subtype: clean(settings.subtype),
+    type: quality.classification?.type || clean(settings.type),
+    subtype: quality.classification?.subtype || clean(settings.subtype),
     owner: clean(settings.owner),
     priority: clean(settings.priority),
     agreement: clean(settings.agreement),
@@ -101,7 +103,8 @@ export function planWorkItem(item, settings) {
     ...(mappedSchoolSite(settings,school) ? { schoolSite: true } : {}),
     summary,
     description: cleanBlock(item.description) || summary,
-    ...(titleContains ? { titleContains } : {})
+    ...(titleContains ? { titleContains } : {}),
+    ...quality
   });
   for (const [key, value] of Object.entries(ticket)) {
     if (!value) throw new Error(`Ticket ${key} is required.`);
@@ -138,7 +141,7 @@ export function planTicket(input, settings) {
     throw new Error('Ticket input must be an object.');
   }
   const allowed = new Set(['schemaVersion', 'exampleOnly', 'recordId', 'school', 'issue',
-    'description', 'site', 'existingTicketId', 'titleContains', 'timeEntry', 'completeAfterTime', 'finalStatus']);
+    'description', 'site', 'existingTicketId', 'titleContains', 'timeEntry', 'completeAfterTime', 'finalStatus', 'requestor', 'dueDate', 'classification']);
   const unexpected = Object.keys(input).filter((key) => !allowed.has(key));
   if (unexpected.length) throw new Error(`Ticket-only JSON has unsupported fields: ${unexpected.join(', ')}.`);
   if (input.schemaVersion !== undefined && input.schemaVersion !== '1.0') {

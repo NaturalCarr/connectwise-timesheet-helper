@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "requestor": {
+      "type": "object", "additionalProperties": false, "required": ["email"],
+      "properties": {"name": {"type": "string", "minLength": 1}, "email": {"type": "string", "format": "email"}}
+    },
+    "dueDate": {"type": "string", "format": "date", "description": "Actual supplied deadline. Omit when not applicable; never infer a deadline."},
+    "classification": {
+      "type": "object", "additionalProperties": false, "required": ["board", "type", "subtype", "item"],
+      "properties": {"board": {"type": "string", "minLength": 1}, "type": {"type": "string", "minLength": 1}, "subtype": {"type": "string", "minLength": 1}, "item": {"type": "string", "minLength": 1}}
+    }
+  }
+}

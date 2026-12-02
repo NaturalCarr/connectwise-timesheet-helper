@@ -1,5 +1,34 @@
 # Daily tickets, time, and email
 
+Optional `endOfDay.reportEntries` (0.14.1) adds report-only rows with title, status, notes and optional nextStep. These never create tickets or time. Use this when part of DITL should appear separately in the report while its time remains on DITL.
+
+## Requestor, due date and classification
+
+Each ticket item can include these optional fields:
+
+```json
+{
+  "requestor": {"name": "Example Staff Member", "email": "staff@example.org"},
+  "dueDate": "2026-12-08",
+  "classification": {
+    "board": "Exact CW board name",
+    "type": "Exact Type on that board",
+    "subtype": "Exact Subtype under that Type",
+    "item": "Exact Item under that Subtype"
+  }
+}
+```
+
+Use the IIQ requestor email, not the forwarding address. Name is for context; CW selection requires exactly one active email match within the ticket's Company. Display names may differ. Missing or duplicate matches stop for review. Changing Contact doesn't authorize email; recipients stay cleared.
+
+Use an actual supplied due date for new-user setup, PD sessions, student testing or vendor repairs/visits. Omit it when not applicable. If a deadline is needed but unknown, ask for it. Don't substitute the work date or an invented SLA date.
+
+Classification is a complete dependent path: Board, Type, Subtype, then Item. Use exact available CW labels. Each selection and its parents are checked. Missing options stop before Save. Final fields are verified after Save and reload. Old JSON stays compatible; omitted fields don't clear existing values. These fields apply to ticket/time runs, not IIQ Rake.
+
+Helper 0.13.7 adds optional per-ticket `reportStatus` text, for example `On Hold`. It changes only the Daily Report display. `finalStatus` remains the CW save/verification target. Combined reports retain the provided report subject, such as a shared building name, while each ticket keeps its own school/Site.
+
+Daily and Multi-Day items accept `omitFromEod: true` to retain the ticket and all time records while excluding that entire ticket from planned and saved Daily Reports. Put private meetings on a separate item when other DITL work should remain in the report. Requires helper 0.13.3 or newer.
+
 ## Current behavior (0.9.21)
 
 This section takes precedence over older release notes below.
@@ -108,5 +137,3 @@ Weekly-format JSON can include an optional inclusive `weekEnd` date to cover mul
 ## Multi-Day JSON (0.9.26)
 
 Multi-Day JSON replaces the Weekly JSON label in the workspace and example download. Use `schemaVersion: "1.1"`, `startDate`, `endDate`, and `items` for any inclusive date range, including a non-Monday start or multiple weeks. Example range: `"startDate":"2026-10-29", "endDate":"2026-11-12"`. Both dates are required for this format; do not mix them with legacy weekStart/weekEnd. Dated endOfDays metadata must be inside the range. Only supplied time entries are created; missing dates add no work. Existing weekly files remain accepted with their original Monday/Sunday defaults. CLI aliases `plan-multi-day` and `run-multi-day` use the same model-independent planner and browser safeguards. Current samples: examples/multi-day.example.json and extension/MULTI-DAY-EXAMPLE.json. Daily schema 1.2 still works.
-
-Daily and Multi-Day ticket items accept omitFromEod: true. This keeps all ticket/time work but excludes the ticket from planned and saved Daily Reports (helper 0.13.3+). Escalate / Awaiting lead and Scheduling Required are supported finalStatus values.

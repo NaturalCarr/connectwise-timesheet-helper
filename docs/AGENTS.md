@@ -4,6 +4,10 @@ Use this file to prepare Daily or Multi-Day JSON for ConnectWise Timesheet Helpe
 
 ## 1. Establish the facts
 
+If the user explicitly names a different staff member as the CW Contact, use that verified email as their contact override. Don't silently substitute the IIQ submitter for that explicit choice.
+
+For staff requests, carry the IIQ requestor's name and email in item.requestor. Use the requestor shown in IIQ, not the forwarding mailbox or a different affected staff member. Email is required for automatic CW contact lookup; don't invent it from a name. A missing/ambiguous match needs review. Supply item.dueDate (YYYY-MM-DD) when an actual deadline applies to new-user setup, PD, testing or a vendor repair/visit. Ask if that deadline is unknown. When supplying classification, include the full exact Board -> Type -> Subtype -> Item path. Options depend on their parents. Don't guess labels or use the first option. See DAILY_JSON.md for examples. Omitted fields preserve older behavior.
+
 Ask for the work date, school/site acronym if used, ticket references, actual work performed, outcome, duration or start/end times, lunch, and desired ticket status. Track the day as the user adds tasks; apply corrections instead of adding duplicate entries.
 
 - Resolve relative dates such as today or yesterday explicitly with the user. This build supports America/New_York.

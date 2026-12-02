@@ -5,6 +5,9 @@
   "additionalProperties": false,
   "required": [],
   "properties": {
+    "requestor": {"$ref": "quality.schema.json#/$defs/requestor"},
+    "dueDate": {"$ref": "quality.schema.json#/$defs/dueDate"},
+    "classification": {"$ref": "quality.schema.json#/$defs/classification"},
     "schemaVersion": {
       "const": "1.0"
     },

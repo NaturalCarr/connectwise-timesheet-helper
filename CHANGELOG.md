@@ -1,5 +1,17 @@
 # Development notes and version history
 
+## 0.14.2 — Delete unused validated runs
+
+Added Delete validated run to History and the ready-run review. Undo remains available in History after reload. Started runs and saved or uncertain evidence stay protected. Stale run tabs cannot restart deleted validations. This only changes local helper history.
+
+## 0.14.1 — Separate report rows without duplicate time
+
+Daily Report metadata accepts reportEntries for separate report-only rows. Time stays on its original ticket. Rows carry through planned and combined reports without creating tickets or time records.
+
+## 0.14.0 — Requestor, due date and dependent classification
+
+Work JSON can supply the IIQ requestor, an actual due date and a complete classification path. Contact lookup uses an active email match within the ticket Company, allowing names to differ between systems. Classification follows Board, Type, Subtype and Item in order and checks parent selections. Corrections are saved once and verified after reload before entering time. Missing or ambiguous choices stop. Old JSON remains compatible. Rake behavior is unchanged. Local tests passed; no live corrections were saved.
+
 ## 0.13.8 — Recover a stopped Time Entry draft
 
 Resume checks an open Time Entry against the stopped ticket and its planned entries before navigating. If exactly one entry matches, it leaves the draft and chooses Don't Save on the specific Time Entry prompt. Normal saved-row checks then decide whether the entry already exists. It never uses the dialog's Save button. Changed drafts, unknown dialogs and ambiguous forms stop without discarding edits. Ordinary reloads still cancel unsaved-change warnings. No live records were saved during development.

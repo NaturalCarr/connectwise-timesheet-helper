@@ -1,4 +1,4 @@
-if (typeof importScripts === 'function') importScripts('form-functions.js', 'iiq-browser.js', 'rake-backlog.js');
+if (typeof importScripts === 'function') importScripts('form-functions.js', 'iiq-browser.js', 'rake-backlog.js', 'quality-browser.js');
 
 var connectwiseActionQueue = Promise.resolve();
 var connectwisePending = 0, connectwiseCurrentAction = null;
@@ -9,12 +9,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
   if (message?.action === 'helperBuild') {
-    sendResponse({ ok: true, version: '0.13.8', ticketSaveMethod: 'exact-element' });
+    sendResponse({ ok: true, version: '0.14.2', ticketSaveMethod: 'exact-element' });
     return false;
   }
   const actions = {
     enterNotes,
     recoverResumeDraft: recoverResumeDraftInTab,
+    ensureTicketQuality: message => ensureTicketQualityInTab(message),
     readIiqStatus: message => readIiqStatusInTab(message),
     listRakeOpenTickets: message => readRakeBoardInTab(message),
     checkRakeEligibility: message => checkRakeEligibilityInTab(message),
@@ -50,7 +51,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   });
   connectwiseActionQueue = pending.catch(() => {});
   pending.then(sendResponse, (error) => sendResponse({ ok: false,
-    error: `[Helper 0.13.8; ${message.action}] ${error.message}`,
+    error: `[Helper 0.14.2; ${message.action}] ${error.message}`,
     ticketId: Number.isSafeInteger(error.ticketId) ? error.ticketId : null }));
   return true;
 });
@@ -912,7 +913,7 @@ function inspectNewTicketDraft(ticket) {
       ['input.cw_PsaSummaryHeader', ticket.summary], ['input.cw_company', ticket.company],
       ['input.cw_contact', ticket.contact], ['input.cw_companyViewCompanyAddress', ticket.site],
       ['input.cw_serviceBoard', ticket.board], ['input.cw_type', ticket.type],
-      ['input.cw_subType', ticket.subtype], ['input.cw_agreement', ticket.agreement],
+      ['input.cw_subType', ticket.subtype], ...(ticket.classification ? [['input.cw_item',ticket.classification.item]] : []), ['input.cw_agreement', ticket.agreement],
       ['input.cw_source', ticket.source], ['textarea[placeholder="Enter Initial Description..."]', ticket.description]
     ]) {
       const actual = one(selector).value;
@@ -984,6 +985,7 @@ function inspectSavedTicketAttributes(ticketId, ticket) {
       ['input.cw_contact', ticket.contact], ['input.cw_companyViewCompanyAddress', ticket.site],
       ['input.cw_serviceBoard', ticket.board], ['input.cw_type', ticket.type],
       ['input.cw_subType', ticket.subtype],
+      ...(ticket.classification ? [['input.cw_item',ticket.classification.item]] : []),
       ['input.cw_agreement', ticket.agreement], ['input.cw_source', ticket.source]
     ]) {
       const values = [...document.querySelectorAll(selector)].filter(visible).map((el) => el.value);
@@ -1074,7 +1076,8 @@ async function createTicketInTab({ tabId, ticket }) {
   await chooseTicketOptionInTab(tabId, newFrame, 'input.cw_serviceBoard', ticket.board);
   const statusSelector = 'ticket-status';
   for (const [selector, value] of [
-    [statusSelector, ticket.status], ['input.cw_type', ticket.type], ['input.cw_subType', ticket.subtype]
+    [statusSelector, ticket.status], ['input.cw_type', ticket.type], ['input.cw_subType', ticket.subtype],
+    ...(ticket.classification ? [['input.cw_item', ticket.classification.item]] : [])
   ]) {
     await chooseTicketOptionInTab(tabId, newFrame, selector, value);
   }

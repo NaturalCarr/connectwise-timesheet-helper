@@ -29,6 +29,7 @@
           "type": "string",
           "minLength": 1
         },
+        "reportEntries": {"type":"array","items":{"type":"object","required":["title","status","notes"],"properties":{"title":{"type":"string","minLength":1},"status":{"type":"string","minLength":1},"notes":{"type":"string","minLength":1},"nextStep":{"type":"string"}}}},
         "inventory": {
           "type": "array",
           "items": {

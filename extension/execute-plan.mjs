@@ -81,6 +81,9 @@ export async function executePlan(plan, driver, options = {}) {
       }
     if(driver.ensureTicketCompany && await call('ensureTicketCompany',ticketId,item.ticket)!==true)throw new Error('Ticket Company was not verified.');
     if (item.ticket.schoolSite && await call('ensureTicketSite', ticketId, item.ticket.site, item.ticket.company) !== true) throw new Error('School Site was not verified.');
+      if (item.ticket.requestor || item.ticket.dueDate || item.ticket.classification) {
+        if (!driver.ensureTicketQuality || await call('ensureTicketQuality', ticketId, item.ticket) !== true) throw new Error('Ticket requestor, due date or classification was not verified.');
+      }
       if (await call('ensureTicketOwner', ticketId, item.ticket.owner) !== true) {
         throw new Error(`Ticket #${ticketId} Owner ${item.ticket.owner} was not verified.`);
       }
