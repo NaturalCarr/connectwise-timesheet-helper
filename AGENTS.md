@@ -3,6 +3,7 @@
 Read README.md and docs/AGENT_PROTOCOL.md before edits or browser operation. See docs/AGENTS.md for preparing work JSON.
 
 - Auto-retry stays opt-in, capped at five additional attempts and limited to transient reads/loading. Never repeat uncertain writes. Pause only selected enabled extensions; journal before disabling and retain failed restoration for recovery.
+- Manual Stop finishes an active time entry/save and verification, retains resumable evidence and cancels retries. Never abort an uncertain write to appear stopped sooner.
 - Preserve the user's work facts. Never invent tasks, time, results or school mappings.
 - Keep JSON model independent. Check node src/agent-cli.mjs capabilities for the CLI contract; do not confuse CLI capability flags with verified extension behavior.
 - Use the visible signed-in browser. No ConnectWise API or Claude integration.

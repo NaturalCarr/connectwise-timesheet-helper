@@ -1,5 +1,11 @@
 # Development notes and version history
 
+## 0.15.1 — Stop controls and popup extension management
+
+Added Stop run at the top and beside the main Run button. A stop finishes an active entry/save and verification, then prevents the next action. Saved evidence remains resumable; manual stops cancel retries and don't play failure audio. The success sound is a short synthesized instrumental riff inspired by “It's Not Unusual.” The failure chime stays unchanged.
+
+Carlton dances at one-third speed before starting. Stopped/stalled runs freeze on their current frame and fill only the transparent mouth slit with skin color; the white collar stays unchanged. Working and successful runs keep dancing at normal speed. Conflicting Extensions now uses an icon grid, with a matching collapsible panel in the toolbar popup. Both surfaces share the same saved preferences.
+
 ## 0.15.0 — Run sounds, retries and extension pausing
 
 Ticket/time runs have original Destiny-inspired completion/failure chimes, a mute checkbox and sound previews. Optional Auto-retry allows 1–5 additional attempts for transient read/loading failures. Every attempt resumes saved evidence. Writes, uncertain saves, ambiguous matches and other review stops aren't automatically repeated.

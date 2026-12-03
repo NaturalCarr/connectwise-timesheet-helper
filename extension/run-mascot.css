@@ -8,5 +8,7 @@
 .run-mascot[data-state=stopped] [data-mascot-label]{color:#ab2529}
 .run-mascot [data-mascot-dancer]{width:108px;height:148px;margin:auto;pointer-events:none}
 .run-mascot svg{display:block;width:100%;height:100%;image-rendering:pixelated}
+.run-mascot .carlton-mouth-fill{display:none}
+.run-mascot[data-state=stopped] .carlton-mouth-fill{display:initial}
 .run-mascot [data-mascot-note]{font-size:12px;max-width:420px;margin:6px auto;color:#8d3034}
 .run-mascot [data-mascot-note]:empty{display:none}

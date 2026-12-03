@@ -20,7 +20,9 @@ syncRunButtons();
 $('toggle-logs').onclick=()=>{const expanded=output.classList.toggle('logs-expanded');const button=$('toggle-logs');button.textContent=expanded?'−':'+';button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-label',expanded?'Collapse logs':'Expand logs');button.title=expanded?'Collapse logs':'Expand logs';};
 const params=new URLSearchParams(location.hash.slice(1));
 let run,reportResult,tabId,busy=false,legacyTicket=false;
-let runOptions;const runSounds=createRunSounds();
+let runOptions,stopRequested=false;const runSounds=createRunSounds();
+const stopButtons=[$('stop-run'),$('stop-run-top')];
+for(const button of stopButtons)button.onclick=()=>{if(!busy)return;stopRequested=true;for(const stop of stopButtons){stop.disabled=true;stop.textContent='Stopping…';}status.textContent='Stop requested. Any active save and its verification will finish before the run stops.';};
 async function refreshTabs(preferred=Number($('connectwise-tab').value)||run?.browserTabId||Number(params.get('tabId'))) {
  const tabs=await chrome.tabs.query({url:'https://na.myconnectwise.net/*'});
  const saved=(await chrome.storage.local.get('connectwiseTabId')).connectwiseTabId;
@@ -86,6 +88,7 @@ async function execute(){
  await navigator.locks.request('connectwise-helper-browser-run',{ifAvailable:true},async lock=>{
  if(!lock){mascot.set('stopped');status.textContent='Another helper run is active. Finish or stop it before starting this run.';return;}
  busy=true;mascot.set('working');$('start-run').disabled=true;$('connectwise-tab').disabled=true;$('refresh-tabs').disabled=true;
+ stopRequested=false;for(const button of stopButtons){button.disabled=false;button.textContent='Stop run';}
  const options=runOptions?.read()||{autoRetry:false,retryLimit:1,sounds:true};runOptions?.setBusy(true);
  let extensionOwner=null,extensionHeartbeat,outcome='failed';
  try{
@@ -180,18 +183,18 @@ async function execute(){
     }
   };
 
-  const result=await executeWithRetries(()=>executePlan(resumePlan(run.plan,run.evidence||run.result),driver,{previous:run.evidence||run.result,onCheckpoint:async snapshot=>{run.evidence=mergeEvidence(run.evidence||run.result,snapshot);run.result=snapshot;await saveRun(run);},onProgress:async progress=>{
+  const result=await executeWithRetries(()=>executePlan(resumePlan(run.plan,run.evidence||run.result),driver,{shouldStop:()=>stopRequested,previous:run.evidence||run.result,onCheckpoint:async snapshot=>{run.evidence=mergeEvidence(run.evidence||run.result,snapshot);run.result=snapshot;await saveRun(run);},onProgress:async progress=>{
     mascot.heartbeat();run.progress=progress;await saveRun(run);
     const list=$('progress');while(list.children.length<plan.tickets.length)list.append(document.createElement('li'));
     list.children[progress.ticketIndex].textContent=plan.tickets[progress.ticketIndex].ticket.summary+' — '+progress.action+' ('+progress.state+')';
-  }}),{enabled:options.autoRetry,limit:options.retryLimit,beforeRetry:async()=>{const health=await checkBackground(chrome.runtime);if(health.pending>0)throw new Error('A background action is still active. Automatic retry stopped.');},onRetry:async(count,maximum)=>{run.retryCount=count;await saveRun(run);status.textContent='Retry '+count+' of '+maximum+' — rechecking saved progress…';}});
+  }}),{shouldStop:()=>stopRequested,enabled:options.autoRetry,limit:options.retryLimit,beforeRetry:async()=>{const health=await checkBackground(chrome.runtime);if(health.pending>0)throw new Error('A background action is still active. Automatic retry stopped.');},onRetry:async(count,maximum)=>{run.retryCount=count;await saveRun(run);status.textContent='Retry '+count+' of '+maximum+' — rechecking saved progress…';}});
   run.evidence=mergeEvidence(run.evidence,result);run.result=result;if(!result.ok){const stopped=result.results.at(-1);run.diagnostics=(run.diagnostics||[]).concat(diagnostic(stopped.step,stopped.error,stopped.ticketId)).slice(-100);}run.state=result.ok?'completed':'stopped';await saveRun(run);if(!result.ok)mascot.set('stopped');
   output.textContent=JSON.stringify(result,null,2);$('copy-run-result').disabled=false;
-  status.textContent=result.ok?'Run saved and verified. Combined Daily Report reports are below.':'Run stopped. Review results and diagnostics; Resume rechecks saved records.';
+  status.textContent=result.ok?'Run saved and verified. Combined Daily Report reports are below.':result.userStopped?'Run stopped by you. Saved progress is retained; Resume rechecks saved records.':'Run stopped. Review results and diagnostics; Resume rechecks saved records.';
   $('start-run').textContent=result.ok?'Recheck saved run':'Resume stopped run';
   if(result.ok)await chrome.storage.local.remove('popupDraft:week');
   await showReports();mascot.set(result.ok?'completed':'stopped');
-  outcome=result.ok?'completed':'failed';
+  outcome=result.ok?'completed':result.userStopped?'stopped':'failed';
   if(reportResult){const reply={...result};if(result.ok){reply.endOfDays=combinedReports([run]);if(plan.mode==='daily')reply.endOfDay=reply.endOfDays[0];}await reportResult(legacyTicket?{...reply.results?.[0],entry:reply.results?.[0]?.entries?.length===1?reply.results[0].entries[0]:undefined,ok:reply.ok}:reply);}
  }catch(error){outcome='failed';mascot.set('stopped');await recordRunnerFailure(run,error,saveRun,result=>{
    status.textContent=result.error+(result.checkpointError?' Local progress could not be saved: '+result.checkpointError:'');
@@ -201,6 +204,7 @@ async function execute(){
   clearInterval(extensionHeartbeat);
   if(extensionOwner)try{const restored=await chrome.runtime.sendMessage({action:'releaseRunExtensions',...extensionOwner});if(!restored?.ok)throw Error(restored?.error||'Extension restoration failed.');}catch(error){status.textContent+=' '+error.message;outcome='failed';}
   await runSounds.play(outcome,options.sounds);runOptions?.setBusy(false);
+  for(const button of stopButtons){button.disabled=true;button.textContent='Stop run';}
   busy=false;$('start-run').disabled=false;$('connectwise-tab').disabled=false;$('refresh-tabs').disabled=false;
  }
  });

@@ -32,9 +32,16 @@ export async function executePlan(plan, driver, options = {}) {
     if(finished){Object.assign(result,structuredClone(previous),{resumeSkipped:true});delete result.error;await checkpoint();if(options.onProgress)await options.onProgress({ticketIndex,action:'skip-confirmed-ticket',state:'finished'});continue;}
     let entryIndex = null;
     const call = async (method,...args) => {
+      // A time draft/save/verification is one unit. Stop before opening the next
+      // entry or starting another ticket action, never halfway through a save.
+      const checkStop=()=>{if(options.shouldStop?.() && ['recoverResumeDraft','findTickets','createTicket','openTicket','ensureTicketCompany','ensureTicketSite','ensureTicketQuality','ensureTicketOwner','setTicketStatus','findTimeEntries','openNewTimeEntry'].includes(method)){
+        const error=new Error('Stopped by user. Resume rechecks saved progress.');error.userStopped=true;throw error;
+      }};
+      checkStop();
       result.step=method; result.entryIndex=entryIndex;
       if(options.onProgress) await options.onProgress({ticketIndex,entryIndex,action:method,state:'running'});
       await checkpoint();
+      checkStop();
       const value=await driver[method](...args);
       if(method==='createTicket' && Number.isSafeInteger(value)) result.ticketId=value;
       if(method==='openTicket' && value===true) result.ticketId=args[0];
@@ -137,7 +144,7 @@ export async function executePlan(plan, driver, options = {}) {
       result.status = 'stopped';
       result.error = error.message;
       await checkpoint();
-      return { ok: false, results, stoppedAt: result.recordId || result.summary };
+      return { ok: false, results, stoppedAt: result.recordId || result.summary, ...(error.userStopped?{userStopped:true}:{}) };
     }
   }
   return { ok: true, results };

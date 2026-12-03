@@ -7,6 +7,28 @@ const item={recordId:'a',ticket:{summary:'T-1 - Work',owner:'Person',status:'Wor
 const plan={tickets:[item],exampleOnly:false};
 function driver(){let saved=false;const calls=[];return {calls,findTickets:async()=>[{ticketId:123}],createTicket:async()=>{throw Error('Duplicate create');},openTicket:async()=>true,ensureTicketOwner:async()=>true,setTicketStatus:async()=>{},verifyTicketStatus:async()=>true,
 findTimeEntries:async()=>saved?[{billable:'B'}]:[],openNewTimeEntry:async()=>{calls.push('new');return true;},fillTimeEntry:async()=>{},verifyTimeDraft:async()=>true,saveTimeEntry:async()=>{saved=true;calls.push('save');},verifyTimeEntry:async()=>({verified:true,billable:'B'})};}
+test('user stop prevents creation after search and preserves a resumable result',async()=>{
+ let stop=false;const api=driver();api.findTickets=async()=>{stop=true;return [];};
+ const result=await executePlan(plan,api,{shouldStop:()=>stop});
+ assert.equal(result.userStopped,true);assert.equal(result.results[0].ticketId,null);assert.deepEqual(api.calls,[]);
+});
+
+test('stop during a time save finishes verification, then Resume does not duplicate it',async()=>{
+ let stop=false,verified=false;const api=driver(),save=api.saveTimeEntry;
+ api.saveTimeEntry=async(...args)=>{await save(...args);stop=true;};
+ api.verifyTimeEntry=async()=>{verified=true;return {verified:true};};
+ const first=await executePlan(plan,api,{shouldStop:()=>stop});
+ assert.equal(first.userStopped,true);assert.equal(verified,true);assert.equal(first.results[0].entries[0].status,'saved_verified');
+ const resumed=await executePlan(resumePlan(plan,first),api,{previous:first});
+ assert.equal(resumed.ok,true);assert.deepEqual(api.calls,['new','save']);
+});
+
+test('stop during draft filling completes that entry but never opens the next',async()=>{
+ let stop=false;const api=driver();api.fillTimeEntry=async()=>{stop=true;};
+ const result=await executePlan({...plan,tickets:[{...item,timeEntries:[entry,{...entry,start:'08:15',end:'08:30'}]}]},api,{shouldStop:()=>stop});
+ assert.equal(result.userStopped,true);assert.equal(result.results[0].entries[0].status,'saved_verified');assert.deepEqual(api.calls,['new','save']);
+});
+
 test('checkpoints survive a stop after save and resume reuses the observed ticket and row',async()=>{
  const api=driver();api.verifyTimeEntry=async()=>{throw Error('transient verification failure');};const checkpoints=[];
  const first=await executePlan(plan,api,{onCheckpoint:async value=>checkpoints.push(value)});

@@ -18,6 +18,18 @@ test('ambiguous changes and uncertain writes never retry',async()=>{
 test('notification chimes differ by outcome, honor mute and tolerate unavailable audio',async()=>{
  const frequencies=[];
  class Audio {state='running';currentTime=0;destination={};async resume(){}createOscillator(){return {frequency:{setValueAtTime:f=>frequencies.push(f)},connect(){},start(){},stop(){}};}createGain(){return {gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}};}}
- const sounds=createRunSounds(Audio);await sounds.arm();await sounds.play('completed');const completed=frequencies.splice(0);await sounds.play('failed');assert.notDeepEqual(frequencies,completed);assert.equal(completed.length,3);frequencies.length=0;await sounds.play('completed',false);assert.deepEqual(frequencies,[]);
+ const sounds=createRunSounds(Audio);await sounds.arm();await sounds.play('completed');const completed=frequencies.splice(0);await sounds.play('failed');assert.notDeepEqual(frequencies,completed);assert.equal(completed.length,7);frequencies.length=0;await sounds.play('completed',false);await sounds.play('stopped');assert.deepEqual(frequencies,[]);
  assert.equal(await createRunSounds(null).play('failed'),false);
+});
+
+test('manual stop cancels retry backoff without another attempt',async()=>{
+ let stopped=false,calls=0;
+ const result=await executeWithRetries(async()=>{calls++;return failure;},{enabled:true,limit:5,shouldStop:()=>stopped,wait:async()=>{stopped=true;}});
+ assert.equal(result.userStopped,true);assert.equal(calls,1);assert.equal(canRetryRun(result),false);
+});
+
+test('a Stop request never masks a failed save verification',async()=>{
+ const uncertain={ok:false,results:[{step:'verifyTimeEntry',error:'Saved row not verified',entries:[{status:'save_attempted'}]}]};
+ const result=await executeWithRetries(async()=>uncertain,{enabled:true,limit:5,shouldStop:()=>true});
+ assert.equal(result.userStopped,undefined);assert.equal(result.results[0].entries[0].status,'save_attempted');
 });

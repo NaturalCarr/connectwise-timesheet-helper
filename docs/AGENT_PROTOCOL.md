@@ -1,10 +1,16 @@
 # Agent protocol
 
+## Manual stop (0.15.1)
+
+Stop is cooperative. Check the stop request before ticket actions and before opening an entry. Once a time form is opened, finish filling, saving and verifying that entry before stopping; a status Save must also finish its verification. Never abort an in-flight write, invent a successful result, or discard uncertain evidence. A userStopped result is resumable and never auto-retried. Stop during retry backoff prevents another attempt. Normal exit still restores paused extensions. Manual stops are silent; true completion and failures keep their own sounds.
+
+Carlton freezes on stopped/stalled state and fills only each frame's mouth slit, preserving the original paths and collar. Ready runs advance every 354 ms; working/completed advance every 118 ms (subject to reduced-motion preference). Conflicting Extensions in Settings and the popup uses the same management module and storage preferences.
+
 ## Run controls (0.15.0)
 
 Ticket/time runner options are local browser preferences, separate from work JSON and CLI capabilities. Auto-retry is opt-in with 1–5 additional attempts. Retry only a classified transient read/loading failure after the background is idle, rebuilding the remaining plan from saved evidence. Never automatically repeat createTicket, saveTimeEntry, status/company/site/quality writes, ambiguous matches or uncertain saves. Existing duplicate and verification checks remain mandatory.
 
-Extension pausing requires optional management permission and explicit user selection in Settings. Exclude the helper, originally disabled items and browser-managed items. Journal intent before each disable; restore only journaled IDs after every exit. Keep failed restoration in storage and retain recovery alarms. A run heartbeat extends its lease; tab closure, expired leases and browser startup trigger recovery. Browser confirmation can prevent automatic restoration; expose manual recovery rather than claiming restoration succeeded. No installed-extension behavior is proven by mocked API tests. Run sounds are original synthesized Destiny-inspired notifications, not game audio assets. These features currently cover ticket/time runs, not IIQ Rake.
+Extension pausing requires optional management permission and explicit user selection in Settings or the popup. Exclude the helper, originally disabled items and browser-managed items. Journal intent before each disable; restore only journaled IDs after every exit. Keep failed restoration in storage and retain recovery alarms. A run heartbeat extends its lease; tab closure, expired leases and browser startup trigger recovery. Browser confirmation can prevent automatic restoration; expose manual recovery rather than claiming restoration succeeded. No installed-extension behavior is proven by mocked API tests. Run sounds are synthesized, with no downloaded recordings. These features currently cover ticket/time runs, not IIQ Rake.
 
 ## Delete unused validations (0.14.2)
 
