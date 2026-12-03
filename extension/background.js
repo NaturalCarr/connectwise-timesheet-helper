@@ -1,4 +1,4 @@
-if (typeof importScripts === 'function') importScripts('form-functions.js', 'iiq-browser.js', 'rake-backlog.js', 'quality-browser.js');
+if (typeof importScripts === 'function') importScripts('form-functions.js', 'iiq-browser.js', 'rake-backlog.js', 'quality-browser.js', 'extension-pause.js');
 
 var connectwiseActionQueue = Promise.resolve();
 var connectwisePending = 0, connectwiseCurrentAction = null;
@@ -9,10 +9,23 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
   if (message?.action === 'helperBuild') {
-    sendResponse({ ok: true, version: '0.14.2', ticketSaveMethod: 'exact-element' });
+    sendResponse({ ok: true, version: '0.15.0', ticketSaveMethod: 'exact-element' });
     return false;
   }
+  // Lease heartbeats must not wait behind a long ConnectWise action.
+  if(message?.action==='renewRunExtensions'){
+    renewRunExtensionsInBackground(message).then(sendResponse,error=>sendResponse({ok:false,error:error.message}));
+    return true;
+  }
   const actions = {
+    pauseRunExtensions: message=>pauseRunExtensionsInBackground(message),
+    releaseRunExtensions: message=>releaseRunExtensionsInBackground(message),
+    restorePausedExtensions: async()=>{
+      const tabs=await chrome.tabs.query({url:chrome.runtime.getURL('runner.html')+'*'});
+      const lease=(await chrome.storage.local.get('extensionPauseLease')).extensionPauseLease;
+      if(lease && lease.expiresAt>Date.now() && tabs.some(tab=>tab.id===lease.ownerTabId))throw new Error('A run may still be active. Stop it or close its run tab before restoring manually.');
+      const result=await restorePausedExtensions(true);return {ok:result.restored,...result};
+    },
     enterNotes,
     recoverResumeDraft: recoverResumeDraftInTab,
     ensureTicketQuality: message => ensureTicketQualityInTab(message),
@@ -51,7 +64,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   });
   connectwiseActionQueue = pending.catch(() => {});
   pending.then(sendResponse, (error) => sendResponse({ ok: false,
-    error: `[Helper 0.14.2; ${message.action}] ${error.message}`,
+    error: `[Helper 0.15.0; ${message.action}] ${error.message}`,
     ticketId: Number.isSafeInteger(error.ticketId) ? error.ticketId : null }));
   return true;
 });

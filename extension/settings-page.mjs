@@ -1,11 +1,13 @@
 import { configKey, configFields, validateDefaults, configuredDefaults } from './config-settings.mjs';
 import { ownerKey } from './owner-settings.mjs';
+import {mountConflictingExtensions} from './conflicting-extensions.mjs';
 function addSchool(row={}) {
  const box=document.createElement('div');box.className='school-row';
  for(const key of ['acronym','company','site']){const label=document.createElement('label');label.textContent=key==='site'?'Exact CW Site':key==='company'?'Exact CW Company':'Acronym';const input=document.createElement('input');input.dataset.key=key;input.value=row[key] || (key==='company'?form.elements.company?.value||'':'');input.required=true;label.append(input);box.append(label);}
  const remove=document.createElement('button');remove.type='button';remove.textContent='Remove';remove.onclick=()=>box.remove();box.append(remove);document.getElementById('school-rows').append(box);
 }
 const form = document.getElementById('settings'), status = document.getElementById('status');
+mountConflictingExtensions(form.parentElement).catch(error=>{status.textContent=error.message;});
 try {
  const response = await fetch(chrome.runtime.getURL('ticket-settings.json'));
  if (!response.ok) throw new Error('Could not load defaults.');

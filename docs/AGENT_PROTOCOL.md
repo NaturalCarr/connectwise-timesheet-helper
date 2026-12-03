@@ -1,5 +1,11 @@
 # Agent protocol
 
+## Run controls (0.15.0)
+
+Ticket/time runner options are local browser preferences, separate from work JSON and CLI capabilities. Auto-retry is opt-in with 1–5 additional attempts. Retry only a classified transient read/loading failure after the background is idle, rebuilding the remaining plan from saved evidence. Never automatically repeat createTicket, saveTimeEntry, status/company/site/quality writes, ambiguous matches or uncertain saves. Existing duplicate and verification checks remain mandatory.
+
+Extension pausing requires optional management permission and explicit user selection in Settings. Exclude the helper, originally disabled items and browser-managed items. Journal intent before each disable; restore only journaled IDs after every exit. Keep failed restoration in storage and retain recovery alarms. A run heartbeat extends its lease; tab closure, expired leases and browser startup trigger recovery. Browser confirmation can prevent automatic restoration; expose manual recovery rather than claiming restoration succeeded. No installed-extension behavior is proven by mocked API tests. Run sounds are original synthesized Destiny-inspired notifications, not game audio assets. These features currently cover ticket/time runs, not IIQ Rake.
+
 ## Delete unused validations (0.14.2)
 
 History and the run review can delete a ready validation with no result, evidence, progress or diagnostics. Deletion takes the browser-run lock and rechecks fresh storage. A local deletedRun undo copy is saved before runHistory removal; History restores the most recent deletion without overwriting another record. Running/stopped/completed or uncertain work remains protected. Cached runner pages check deletion before browser work, and saveRun won't resurrect a deleted record. Deletion never calls CW or changes ticket/time records.

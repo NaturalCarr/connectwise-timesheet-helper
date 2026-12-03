@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "ConnectWise Timesheet Helper",
-  "version": "0.14.2",
+  "version": "0.15.0",
   "description": "Local ConnectWise ticket and timesheet browser workflow.",
   "permissions": [
     "activeTab",
     "scripting",
     "debugger",
     "storage",
+    "alarms",
     "clipboardWrite"
   ],
   "host_permissions": [
@@ -23,5 +24,6 @@
   "options_page": "settings.html",
   "optional_host_permissions": [
     "https://*.incidentiq.com/*"
-  ]
+  ],
+  "optional_permissions": ["management"]
 }

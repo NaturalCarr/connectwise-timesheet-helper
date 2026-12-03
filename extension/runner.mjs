@@ -9,6 +9,7 @@ import { allRuns, saveRun, resumePlan, reviewPlan, combinedReports, diagnostic, 
 import { attachReportEditor } from './report-editor.mjs';
 import { recordRunnerFailure } from './runner-failure.mjs';
 import {canDeleteValidatedRun,deleteValidatedRun,restoreValidatedRun,assertRunAvailable} from './run-delete.mjs';
+import {mountRunOptions,createRunSounds,executeWithRetries} from './run-options.mjs';
 const $=id=>document.getElementById(id),status=$('status'),output=$('result');
 const mascot=createRunMascot($('run-mascot'));
 const primaryRunButton=$('start-run'),topRunButton=$('start-run-top');
@@ -19,6 +20,7 @@ syncRunButtons();
 $('toggle-logs').onclick=()=>{const expanded=output.classList.toggle('logs-expanded');const button=$('toggle-logs');button.textContent=expanded?'−':'+';button.setAttribute('aria-expanded',String(expanded));button.setAttribute('aria-label',expanded?'Collapse logs':'Expand logs');button.title=expanded?'Collapse logs':'Expand logs';};
 const params=new URLSearchParams(location.hash.slice(1));
 let run,reportResult,tabId,busy=false,legacyTicket=false;
+let runOptions;const runSounds=createRunSounds();
 async function refreshTabs(preferred=Number($('connectwise-tab').value)||run?.browserTabId||Number(params.get('tabId'))) {
  const tabs=await chrome.tabs.query({url:'https://na.myconnectwise.net/*'});
  const saved=(await chrome.storage.local.get('connectwiseTabId')).connectwiseTabId;
@@ -80,14 +82,24 @@ async function showReports(){
 }
 async function execute(){
  if(busy)return;
+ await runSounds.arm();
  await navigator.locks.request('connectwise-helper-browser-run',{ifAvailable:true},async lock=>{
  if(!lock){mascot.set('stopped');status.textContent='Another helper run is active. Finish or stop it before starting this run.';return;}
  busy=true;mascot.set('working');$('start-run').disabled=true;$('connectwise-tab').disabled=true;$('refresh-tabs').disabled=true;
+ const options=runOptions?.read()||{autoRetry:false,retryLimit:1,sounds:true};runOptions?.setBusy(true);
+ let extensionOwner=null,extensionHeartbeat,outcome='failed';
  try{
   await assertRunAvailable(run.id,chrome.storage.local);
   $('delete-validated-run')?.remove();
   status.textContent='Checking helper background connection…';
   await checkBackground(chrome.runtime);
+  const extensionSettings=(await chrome.storage.local.get('runExtensionPause')).runExtensionPause;
+  if(extensionSettings?.enabled && extensionSettings.ids?.length){
+   const own=await chrome.tabs.getCurrent();extensionOwner={runId:run.id,ownerTabId:own.id};
+   const pause=await chrome.runtime.sendMessage({action:'pauseRunExtensions',...extensionOwner});
+   if(!pause?.ok)throw new Error(pause?.error||'Selected extensions could not be paused.');
+   if(pause.paused)extensionHeartbeat=setInterval(()=>chrome.runtime.sendMessage({action:'renewRunExtensions',...extensionOwner}).catch(()=>{}),20000);
+  }
   const plan=resumePlan(run.plan,run.evidence||run.result);
   const chosen=Number($('connectwise-tab').value);
   if(!Number.isSafeInteger(chosen)||chosen<=0)throw new Error('Choose a ConnectWise tab above, then Resume. Your saved progress is retained.');
@@ -168,24 +180,29 @@ async function execute(){
     }
   };
 
-  const previous=run.evidence||run.result;
-  const result=await executePlan(plan,driver,{previous,onCheckpoint:async snapshot=>{run.evidence=mergeEvidence(run.evidence||run.result,snapshot);run.result=snapshot;await saveRun(run);},onProgress:async progress=>{
+  const result=await executeWithRetries(()=>executePlan(resumePlan(run.plan,run.evidence||run.result),driver,{previous:run.evidence||run.result,onCheckpoint:async snapshot=>{run.evidence=mergeEvidence(run.evidence||run.result,snapshot);run.result=snapshot;await saveRun(run);},onProgress:async progress=>{
     mascot.heartbeat();run.progress=progress;await saveRun(run);
     const list=$('progress');while(list.children.length<plan.tickets.length)list.append(document.createElement('li'));
     list.children[progress.ticketIndex].textContent=plan.tickets[progress.ticketIndex].ticket.summary+' — '+progress.action+' ('+progress.state+')';
-  }});
+  }}),{enabled:options.autoRetry,limit:options.retryLimit,beforeRetry:async()=>{const health=await checkBackground(chrome.runtime);if(health.pending>0)throw new Error('A background action is still active. Automatic retry stopped.');},onRetry:async(count,maximum)=>{run.retryCount=count;await saveRun(run);status.textContent='Retry '+count+' of '+maximum+' — rechecking saved progress…';}});
   run.evidence=mergeEvidence(run.evidence,result);run.result=result;if(!result.ok){const stopped=result.results.at(-1);run.diagnostics=(run.diagnostics||[]).concat(diagnostic(stopped.step,stopped.error,stopped.ticketId)).slice(-100);}run.state=result.ok?'completed':'stopped';await saveRun(run);if(!result.ok)mascot.set('stopped');
   output.textContent=JSON.stringify(result,null,2);$('copy-run-result').disabled=false;
   status.textContent=result.ok?'Run saved and verified. Combined Daily Report reports are below.':'Run stopped. Review results and diagnostics; Resume rechecks saved records.';
   $('start-run').textContent=result.ok?'Recheck saved run':'Resume stopped run';
   if(result.ok)await chrome.storage.local.remove('popupDraft:week');
   await showReports();mascot.set(result.ok?'completed':'stopped');
+  outcome=result.ok?'completed':'failed';
   if(reportResult){const reply={...result};if(result.ok){reply.endOfDays=combinedReports([run]);if(plan.mode==='daily')reply.endOfDay=reply.endOfDays[0];}await reportResult(legacyTicket?{...reply.results?.[0],entry:reply.results?.[0]?.entries?.length===1?reply.results[0].entries[0]:undefined,ok:reply.ok}:reply);}
- }catch(error){mascot.set('stopped');await recordRunnerFailure(run,error,saveRun,result=>{
+ }catch(error){outcome='failed';mascot.set('stopped');await recordRunnerFailure(run,error,saveRun,result=>{
    status.textContent=result.error+(result.checkpointError?' Local progress could not be saved: '+result.checkpointError:'');
    output.textContent=JSON.stringify(result,null,2);$('copy-run-result').disabled=false;
  });}
- finally{busy=false;$('start-run').disabled=false;$('connectwise-tab').disabled=false;$('refresh-tabs').disabled=false;}
+ finally{
+  clearInterval(extensionHeartbeat);
+  if(extensionOwner)try{const restored=await chrome.runtime.sendMessage({action:'releaseRunExtensions',...extensionOwner});if(!restored?.ok)throw Error(restored?.error||'Extension restoration failed.');}catch(error){status.textContent+=' '+error.message;outcome='failed';}
+  await runSounds.play(outcome,options.sounds);runOptions?.setBusy(false);
+  busy=false;$('start-run').disabled=false;$('connectwise-tab').disabled=false;$('refresh-tabs').disabled=false;
+ }
  });
 }
 async function main(){
@@ -207,6 +224,7 @@ async function main(){
  if(!plan||plan.exampleOnly||!Array.isArray(plan.tickets))throw new Error('A validated non-example plan is required.');
  if(!run){await applyTicketOwner(plan);run={id:crypto.randomUUID(),createdAt:new Date().toISOString(),plan,state:'ready',diagnostics:[]};await saveRun(run);if(params.get('source')==='upload'){const stagedKey=(params.get('kind')==='ticket'?'ticketJob:':'weeklyJob:')+params.get('jobId');await chrome.storage.local.remove(stagedKey);await chrome.storage.session.remove(stagedKey);}}
  history.replaceState(null,'',location.pathname+'#source=history&runId='+run.id);
+ runOptions=await mountRunOptions(document.querySelector('.run-tab-picker'),chrome.storage.local);
  if(correctPendingHuddles(run.plan,run.evidence||run.result))await saveRun(run);
  mascot.set(run.state==='completed'?'completed':run.state==='ready'?'ready':'stopped');
  showReview(plan);$('start-run').hidden=false;$('start-run').textContent=run.result?'Resume / recheck saved run':'Start reviewed run';

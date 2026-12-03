@@ -1,5 +1,11 @@
 # Development notes and version history
 
+## 0.15.0 — Run sounds, retries and extension pausing
+
+Ticket/time runs have original Destiny-inspired completion/failure chimes, a mute checkbox and sound previews. Optional Auto-retry allows 1–5 additional attempts for transient read/loading failures. Every attempt resumes saved evidence. Writes, uncertain saves, ambiguous matches and other review stops aren't automatically repeated.
+
+Settings now lists installed extensions after an optional management permission grant. Users select which enabled extensions to pause during ticket/time runs. The helper excludes itself, disabled extensions and browser-managed items. It journals each change before disabling, restores after completion/failure and uses a heartbeat, recovery alarm and startup/tab-close handlers for interrupted runs. Failed restoration stays journaled and can be retried from Settings; browser confirmation may still be required. IIQ Rake is unchanged. Isolated tests exercise browser UI and mocked management APIs; actual installed extensions weren't disabled during development.
+
 ## 0.14.2 — Delete unused validated runs
 
 Added Delete validated run to History and the ready-run review. Undo remains available in History after reload. Started runs and saved or uncertain evidence stay protected. Stale run tabs cannot restart deleted validations. This only changes local helper history.

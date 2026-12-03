@@ -33,6 +33,10 @@ For updates, replace the files in the same folder, click **Reload** on the Exten
 
 After a stop, use **Resume** or **Continue selected changes to CW**. If a CW tab was closed, choose its replacement in the run page's **ConnectWise tab** picker, then Resume. Don't rerun the original full JSON after a partial save. Clipboard icons copy diagnostics, including the active step.
 
+Ticket/time run pages include **Auto-retry** with a limit of 1–5 additional attempts. It's off by default. Retries recheck saved progress; ambiguous matches and uncertain saves still stop. Original Destiny-inspired chimes play when the run completes or fails. Use the sound checkbox to mute them or the test buttons to preview them.
+
+In **Settings → Conflicting Extensions**, click **Load installed extensions**, grant access, then select which extensions to pause and enable the pause checkbox. Nothing is selected automatically. The helper restores only extensions it paused when the run ends. A recovery journal handles a closed run tab or browser restart. If the browser requires confirmation to restore an extension, use **Restore paused extensions** (or the browser's Extensions page). These controls apply to ticket/time runs; IIQ Rake keeps its existing review-and-apply workflow.
+
 Resume can leave an unfinished Time Entry and handle its save-changes prompt when the entire draft matches the saved run. It checks saved time again before continuing. Different edits or unknown prompts stop for review.
 
 If revised JSON replaces an unused validation, choose **Delete validated run** on its review page or History card. **Undo last deletion** in History restores it, including after a reload. Runs that have started or contain evidence are protected. Deleting a validation doesn't change ConnectWise.
