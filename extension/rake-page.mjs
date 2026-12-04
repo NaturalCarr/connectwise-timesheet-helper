@@ -2,11 +2,24 @@ import { configuredDefaults } from './config-settings.mjs';
 import { mainWorkspaceTab } from './navigation.mjs';
 import { eodStatuses } from './eod-model.mjs';
 import { collectOpenRakeReferences, validateRakeInput, previewRake, applyRake, iiqReferences, rakeDirection } from './rake-model.mjs';
+import {mountRakeSettingsGear} from './rake-settings.mjs';
 const $ = id => document.getElementById(id);
 let preview = null, busy = false, stop = false, continuing = false;
 let currentAction=null;
 const journalKey = 'iiqRake:last';
 const configurationKey = 'iiqRake:settings';
+mountRakeSettingsGear(document.querySelector('.page-card'));
+let pendingSettings=false;
+async function refreshRakeSettings(){
+ if(busy){pendingSettings=true;return;}
+ const value=(await chrome.storage.local.get(configurationKey))[configurationKey]||{};
+ if(busy){pendingSettings=true;return;}
+ let changed=false;
+ for(const [key,id] of [['origin','origin'],['resourcesFilter','resources-filter'],['scope','scope'],['limit','limit']])if(value[key]!==undefined&&$(id).value!==String(value[key])){changed=true;$(id).value=String(value[key]);}
+ pendingSettings=false;if(changed){scopeChanged();invalidateScan();await refreshTabs().catch(error=>{$('permission-status').textContent=error.message;});}
+}
+document.addEventListener('rake-settings-saved',()=>refreshRakeSettings().catch(error=>{$('status').textContent=error.message;}));
+chrome.storage.onChanged?.addListener((changes,area)=>{const change=changes[configurationKey];if(area==='local'&&change?.newValue?.settingsRevision!==undefined&&change.newValue.settingsRevision!==change.oldValue?.settingsRevision)refreshRakeSettings().catch(error=>{$('status').textContent=error.message;});});
 function origin() {
  const url = new URL($('origin').value.trim());
  if (url.protocol !== 'https:' || !/^[a-z0-9-]+\.incidentiq\.com$/i.test(url.hostname) || url.username || url.password || !['','/'].includes(url.pathname) || url.search || url.hash) throw new Error('Enter an HTTPS Incident IQ site URL, without a page path.');
@@ -15,7 +28,7 @@ function origin() {
 let lastInput=null, detailTabId=null;
 async function input(browser = null) {
  const resourcesFilter=$('resources-filter').value.trim();
- if(!resourcesFilter)throw new Error('Enter your CW Resources filter, for example *your-login*.');
+ if(!resourcesFilter)throw new Error('Enter your CW Resources filter, for example *ncarr*.');
  if ($('scope').value === 'json') return validateRakeInput({...JSON.parse($('input-json').value),resourcesFilter});
  if(!browser){if(lastInput)return lastInput;throw new Error('Scan the CW backlog first, then export its reference list.');}
  $('status').textContent='Collecting open CW tickets assigned through Resources '+resourcesFilter+'…';
@@ -126,7 +139,7 @@ async function locked(work) {
   if (!lock) { $('status').textContent = 'Another helper run is active. Wait for it to finish.'; return; }
   stop = false; busyState(true);
   try { await work(); } catch (error) { $('status').textContent = error.message; log({ ok:false, error:error.message }); }
-  finally { busyState(false); render(); }
+  finally { busyState(false); render();if(pendingSettings)await refreshRakeSettings(); }
  });
 }
 function invalidateScan(){preview=null;lastInput=null;continuing=false;render();persistResults().catch(error=>{$('status').textContent=error.message;});$('status').textContent='Search settings changed. Scan again before applying.';}
@@ -144,7 +157,7 @@ $('export').onclick = async () => { try { const data=await input(); const link=d
 $('scan').onclick = () => locked(async () => {
  preview=null;lastInput=null;continuing=false;render();
  const browser = await driver(); const plan = await input(browser); if (!plan.tickets.length) throw new Error('No open assigned CW tickets with one IIQ reference were found in this scope.');
- const prior=(await chrome.storage.local.get(configurationKey))[configurationKey]||{};await chrome.storage.local.set({[configurationKey]:{...prior,origin:origin(),resourcesFilter:plan.resourcesFilter}});
+ const prior=(await chrome.storage.local.get(configurationKey))[configurationKey]||{};await chrome.storage.local.set({[configurationKey]:{...prior,origin:origin(),resourcesFilter:plan.resourcesFilter,scope:$('scope').value==='json'?(prior.scope||'cw-open'):$('scope').value,limit:Number($('limit').value)}});
  preview = null; render();
  preview = await previewRake(plan, browser, async rows => { preview = { direction:rakeDirection, rows }; render(); log(preview); await persistResults(); }, () => stop);
  await persistResults(); log(preview); $('status').textContent = stop ? 'Scan stopped. Read rows remain available for review.' : 'Scan finished. Review the proposed CW changes; nothing has been saved.';
@@ -166,6 +179,8 @@ for(const id of ['copy','copy-top'])$(id).onclick=async event=>{
 const saved=await chrome.storage.local.get([configurationKey,journalKey]);
 if(saved[configurationKey]?.origin)$('origin').value=saved[configurationKey].origin;
 if(saved[configurationKey]?.resourcesFilter)$('resources-filter').value=saved[configurationKey].resourcesFilter;
+if(['cw-open','cw-recent'].includes(saved[configurationKey]?.scope))$('scope').value=saved[configurationKey].scope;
+if(Number.isSafeInteger(saved[configurationKey]?.limit)&&saved[configurationKey].limit>0)$('limit').value=String(saved[configurationKey].limit);
 if(saved[journalKey]?.preview?.openOnly && saved[journalKey]?.preview?.resourcesFilter){preview=saved[journalKey].preview;continuing=true;log(saved[journalKey]);$('status').textContent='Restored the last scan. Scan again for current statuses, or apply with fresh checks.';render();}
 scopeChanged();await refreshTabs().catch(error=>{$('permission-status').textContent=error.message;});
 

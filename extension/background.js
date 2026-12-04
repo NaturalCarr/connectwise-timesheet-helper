@@ -1,4 +1,4 @@
-if (typeof importScripts === 'function') importScripts('form-functions.js', 'iiq-browser.js', 'rake-backlog.js', 'quality-browser.js', 'extension-pause.js');
+if (typeof importScripts === 'function') importScripts('form-functions.js', 'iiq-browser.js', 'rake-backlog.js', 'quality-browser.js', 'extension-pause.js', 'blank-ticket-recovery.js');
 
 var connectwiseActionQueue = Promise.resolve();
 var connectwisePending = 0, connectwiseCurrentAction = null;
@@ -9,7 +9,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
   if (message?.action === 'helperBuild') {
-    sendResponse({ ok: true, version: '0.15.1', ticketSaveMethod: 'exact-element' });
+    sendResponse({ ok: true, version: '0.15.2', ticketSaveMethod: 'exact-element' });
     return false;
   }
   // Lease heartbeats must not wait behind a long ConnectWise action.
@@ -64,7 +64,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   });
   connectwiseActionQueue = pending.catch(() => {});
   pending.then(sendResponse, (error) => sendResponse({ ok: false,
-    error: `[Helper 0.15.1; ${message.action}] ${error.message}`,
+    error: `[Helper 0.15.2; ${message.action}] ${error.message}`,
     ticketId: Number.isSafeInteger(error.ticketId) ? error.ticketId : null }));
   return true;
 });
@@ -2339,8 +2339,12 @@ function resumeDraftSurface(action = null) {
   return {draft:drafts.length>0,prompt:prompts.length,dialogs:dialogs.length};
 }
 
-async function recoverResumeDraftInTab({tabId,ticketId,entries}) {
+async function recoverResumeDraftInTab({tabId,ticketId,entries,creationTicket}) {
   await connectwiseTab(tabId);
+  if(creationTicket && !ticketId){
+    const blank=await recoverBlankTicketInTab(tabId,creationTicket);
+    if(blank.recovered)return blank;
+  }
   const read=()=>executeConnectWiseScript({target:{tabId,allFrames:true},func:resumeDraftSurface});
   const surfaces=await read();
   const active=surfaces.filter(frame=>frame.result?.draft || frame.result?.dialogs || frame.result?.prompt);

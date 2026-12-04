@@ -31,6 +31,8 @@ For updates, replace the files in the same folder, click **Reload** on the Exten
 
 **IIQ Rake:** select signed-in IIQ and CW tabs. Use a CW Service Board with top filters set to **View All**, enter your Resources pattern (for example, `*your-login*`), and scan. Review before applying. IIQ is read-only; rake doesn't create tickets or time.
 
+The gear at the bottom-right of the Rake card opens its settings. Set the IIQ URL, Resources filter, default scope and newest-ticket count here or in **Settings → IIQ Rake settings**. The toolbar popup shows a covering settings view; full-screen opens a centered dialog. Close with **×** to return. Changing a scan setting requires a new preview; replacing browser tabs keeps the existing preview.
+
 After a stop, use **Resume** or **Continue selected changes to CW**. If a CW tab was closed, choose its replacement in the run page's **ConnectWise tab** picker, then Resume. Don't rerun the original full JSON after a partial save. Clipboard icons copy diagnostics, including the active step.
 
 Ticket/time run pages include **Stop run** and optional **Auto-retry** with a limit of 1–5 additional attempts. Stop finishes the current time entry/save and verification before starting anything else. Resume retains saved progress. Ambiguous matches and uncertain saves still stop. Success plays a short synthesized riff inspired by “It's Not Unusual”; failure uses a Destiny-inspired chime. Use the sound checkbox to mute them or the test buttons to preview them. Carlton dances slowly before starting, freezes without his smile when stopped, and dances at normal speed while working or after success.
@@ -38,6 +40,8 @@ Ticket/time run pages include **Stop run** and optional **Auto-retry** with a li
 In **Settings → Conflicting Extensions** (also available as a toolbar popup panel), click **Load installed extensions**, grant access, then select which extensions to pause from the icon grid and enable the pause checkbox. Nothing is selected automatically. The helper restores only extensions it paused when the run ends. A recovery journal handles a closed run tab or browser restart. If the browser requires confirmation to restore an extension, use **Restore paused extensions** (or the browser's Extensions page). These controls apply to ticket/time runs; IIQ Rake keeps its existing review-and-apply workflow.
 
 Resume can leave an unfinished Time Entry and handle its save-changes prompt when the entire draft matches the saved run. It checks saved time again before continuing. Different edits or unknown prompts stop for review.
+
+After failed ticket creation, Resume can also dismiss the Ticket save-changes prompt for a blank New Ticket matching the stopped run's defaults. It chooses **Don't Save**, then searches for duplicates again. A Summary, description, edited notes, changed defaults or an unrelated dialog stops recovery. It never uses that prompt's Save button.
 
 If revised JSON replaces an unused validation, choose **Delete validated run** on its review page or History card. **Undo last deletion** in History restores it, including after a reload. Runs that have started or contain evidence are protected. Deleting a validation doesn't change ConnectWise.
 

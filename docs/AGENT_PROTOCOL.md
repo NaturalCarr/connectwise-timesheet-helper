@@ -1,5 +1,11 @@
 # Agent protocol
 
+## Blank New Ticket recovery and Rake settings (0.15.2)
+
+Stopped creation without a verified ticket ID may recover only a blank New Ticket whose Company and populated configurable defaults match the stopped plan. Summary, description, notes and unknown editable fields must be empty; Company-derived address/contact-phone metadata is ignored. Unknown dialogs, changed defaults, multiple drafts and rich notes in any frame stop recovery. Recheck the form immediately before the exact Ticket prompt's Don't Save action, verify closure, and repeat normal duplicate lookup. Never use the prompt's Save button or discard populated/unknown ticket work. Saved-ticket and Time Entry recovery retain their existing guards.
+
+Rake settings are local defaults under iiqRake:settings: origin, resourcesFilter, scope and limit. Shared form surfaces in Settings and gear dialogs. Popup uses a covering sheet; full-screen uses a centered modal, with × and Escape restoring focus. Settings Save never scans or writes CW/IIQ. A settings revision applies changed defaults only while idle (defer during active runs), invalidating preview when scan criteria change. Tab replacement still preserves preview. No reverse sync, closed-ticket collection or quality-field writes are added.
+
 ## Manual stop (0.15.1)
 
 Stop is cooperative. Check the stop request before ticket actions and before opening an entry. Once a time form is opened, finish filling, saving and verifying that entry before stopping; a status Save must also finish its verification. Never abort an in-flight write, invent a successful result, or discard uncertain evidence. A userStopped result is resumable and never auto-retried. Stop during retry backoff prevents another attempt. Normal exit still restores paused extensions. Manual stops are silent; true completion and failures keep their own sounds.
@@ -28,7 +34,7 @@ Quality corrections clear recipients, send one Save, wait for confirmation, relo
 
 ## Resume draft recovery (0.13.8)
 
-Before looking up a stopped ticket, the runner checks for an open Time Entry or its save-changes prompt. Recovery requires a known CW ticket ID and exactly one planned entry matching the full time draft, including date, times, notes, work choices, note destination and cleared recipients. Only then may it leave and choose Don't Save. Saved-row duplicate checks still run afterward. Unknown dialogs, incomplete or changed drafts stop for review. Recovery never saves the dialog or bypasses the normal reload guard. Ticket-creation drafts without a verified ticket ID remain blocked. Live UI structure was inspected; production recovery still requires a retry after reload.
+Before looking up a stopped ticket, the runner checks for an open Time Entry or its save-changes prompt. Recovery requires a known CW ticket ID and exactly one planned entry matching the full time draft, including date, times, notes, work choices, note destination and cleared recipients. Only then may it leave and choose Don't Save. Saved-row duplicate checks still run afterward. Unknown dialogs, incomplete or changed drafts stop for review. Recovery never saves the dialog or bypasses the normal reload guard. Ticket-creation drafts follow the narrow blank-form exception in 0.15.2 above. Live UI structure was inspected; production recovery still requires a retry after reload.
 
 ## Report-only status (0.13.7)
 

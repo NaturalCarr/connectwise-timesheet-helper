@@ -51,7 +51,8 @@ export async function executePlan(plan, driver, options = {}) {
     };
     try {
       if (previous && driver.recoverResumeDraft) {
-        await call('recoverResumeDraft', previous.ticketId || item.existingTicketId, item.timeEntries);
+        await call('recoverResumeDraft', previous.ticketId || item.existingTicketId, item.timeEntries,
+          !previous.ticketId && !item.existingTicketId ? item.ticket : null);
       }
       let ticketId;
       let openedByNumber = false;

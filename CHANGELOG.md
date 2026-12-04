@@ -1,5 +1,11 @@
 # Development notes and version history
 
+## 0.15.2 — Blank ticket recovery and shared Rake settings
+
+Resume recognizes the Ticket confirmation prompt left after failed creation of a blank New Ticket. With the stopped creation plan, it checks the Company/defaults and empty work fields, preserves edited or ambiguous forms, chooses Don't Save on the exact prompt, and verifies closure before duplicate lookup. Existing Time Entry recovery remains separate. No production ticket changes were made during development.
+
+Added a bottom-right Rake settings gear on the scan card and toolbar shortcut card. The same settings form is available in Settings. Toolbar popup uses a covering view; full-screen uses a centered modal. Close restores the underlying view. IIQ URL, Resources filter, default scope and newest count share local storage. Changes require a new preview; settings changed during a run are deferred. Tab replacement still preserves selections. Removed the built-in Resources login default.
+
 ## 0.15.1 — Stop controls and popup extension management
 
 Added Stop run at the top and beside the main Run button. A stop finishes an active entry/save and verification, then prevents the next action. Saved evidence remains resumable; manual stops cancel retries and don't play failure audio. The success sound is a short synthesized instrumental riff inspired by “It's Not Unusual.” The failure chime stays unchanged.

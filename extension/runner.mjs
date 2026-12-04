@@ -116,8 +116,8 @@ async function execute(){
     async ensureTicketQuality(ticketId, ticket) {
       return (await send('ensureTicketQuality', tabId, {ticketId,ticket})).verified;
     },
-    async recoverResumeDraft(ticketId, entries) {
-      return send('recoverResumeDraft', tabId, { ticketId, entries });
+    async recoverResumeDraft(ticketId, entries, creationTicket) {
+      return send('recoverResumeDraft', tabId, { ticketId, entries, creationTicket });
     },
     async readTicketSummary(ticketId) {
       return (await send('inspectTicket', tabId, { ticketId })).summary;
