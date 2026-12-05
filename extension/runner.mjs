@@ -10,6 +10,7 @@ import { attachReportEditor } from './report-editor.mjs';
 import { recordRunnerFailure } from './runner-failure.mjs';
 import {canDeleteValidatedRun,deleteValidatedRun,restoreValidatedRun,assertRunAvailable} from './run-delete.mjs';
 import {mountRunOptions,createRunSounds,executeWithRetries} from './run-options.mjs';
+import {contactRecoveryCandidate,keepContactInPlan} from './contact-recovery.mjs';
 const $=id=>document.getElementById(id),status=$('status'),output=$('result');
 const mascot=createRunMascot($('run-mascot'));
 const primaryRunButton=$('start-run'),topRunButton=$('start-run-top');
@@ -68,6 +69,34 @@ async function send(action,tabId,fields={}) {
 }
 $('preview-json-eod').onclick=async()=>{try{if(run?.plan)await openPlannedEod(run.plan);}catch(error){$('copy-run-status').textContent=error.message;}};
 function showReview(plan){$('preview-json-eod').disabled=false;renderRunReview($('review'),plan);}
+function renderContactRecovery(){
+ $('contact-recovery')?.remove();const candidate=contactRecoveryCandidate(run);
+ if(!candidate&&!run?.contactExceptions?.length)return;
+ const box=document.createElement('section');box.id='contact-recovery';box.className='notice';box.setAttribute('aria-label','Contact lookup recovery');
+ for(const exception of run.contactExceptions||[]){const note=document.createElement('p');note.textContent='Contact exception approved for CW #'+exception.ticketId+': kept '+exception.kept.contact+'. Originally requested: '+(exception.requested.name||exception.requested.email)+'.';box.append(note);}
+ if(candidate){
+  const note=document.createElement('p');note.textContent='The requested Contact '+(candidate.requestor.name||candidate.requestor.email)+' could not be verified in this Company. You can keep the Contact currently on CW #'+candidate.ticketId+' for this ticket only, or correct the CW contact and Resume normally.';box.append(note);
+  const button=document.createElement('button');button.type='button';button.textContent='Keep current Contact and resume';button.disabled=busy;box.append(button);
+  button.onclick=async()=>{
+   if(busy)return;await runSounds.arm();busy=true;button.disabled=true;primaryRunButton.disabled=true;
+   let resume=false;
+   try{await navigator.locks.request('connectwise-helper-browser-run',{ifAvailable:true},async lock=>{
+    if(!lock)throw Error('Another run is active. Wait for it to finish.');
+    await assertRunAvailable(run.id,chrome.storage.local);
+    const fresh=(await chrome.storage.local.get('runHistory:'+run.id))['runHistory:'+run.id];
+    if(JSON.stringify(contactRecoveryCandidate(fresh))!==JSON.stringify(candidate))throw Error('The stopped contact issue changed. Reopen this saved run.');
+    run=fresh;await checkBackground(chrome.runtime);
+    const chosen=Number($('connectwise-tab').value);if(!chosen)throw Error('Choose the ConnectWise tab containing this stopped ticket.');
+    status.textContent='Verifying the current Contact and closing only its matching contact picker…';
+    const kept=await send('keepCurrentTicketContact',chosen,{ticketId:candidate.ticketId,company:candidate.company,requestorEmail:candidate.requestor.email});
+    const next=keepContactInPlan(run,candidate,kept);await saveRun(next);run=next;showReview(run.plan);resume=true;
+   });}catch(error){status.textContent=error.message;}
+   finally{busy=false;primaryRunButton.disabled=false;renderContactRecovery();}
+   if(resume)await execute();
+  };
+ }
+ status.insertAdjacentElement('afterend',box);
+}
 async function showReports(){
  const reports=combinedReports(await allRuns());
  if(!reports.length){$('daily-report').hidden=true;return;}
@@ -188,6 +217,7 @@ async function execute(){
     const list=$('progress');while(list.children.length<plan.tickets.length)list.append(document.createElement('li'));
     list.children[progress.ticketIndex].textContent=plan.tickets[progress.ticketIndex].ticket.summary+' — '+progress.action+' ('+progress.state+')';
   }}),{shouldStop:()=>stopRequested,enabled:options.autoRetry,limit:options.retryLimit,beforeRetry:async()=>{const health=await checkBackground(chrome.runtime);if(health.pending>0)throw new Error('A background action is still active. Automatic retry stopped.');},onRetry:async(count,maximum)=>{run.retryCount=count;await saveRun(run);status.textContent='Retry '+count+' of '+maximum+' — rechecking saved progress…';}});
+  if(run.contactExceptions?.length)result.contactExceptions=structuredClone(run.contactExceptions);
   run.evidence=mergeEvidence(run.evidence,result);run.result=result;if(!result.ok){const stopped=result.results.at(-1);run.diagnostics=(run.diagnostics||[]).concat(diagnostic(stopped.step,stopped.error,stopped.ticketId)).slice(-100);}run.state=result.ok?'completed':'stopped';await saveRun(run);if(!result.ok)mascot.set('stopped');
   output.textContent=JSON.stringify(result,null,2);$('copy-run-result').disabled=false;
   status.textContent=result.ok?'Run saved and verified. Combined Daily Report reports are below.':result.userStopped?'Run stopped by you. Saved progress is retained; Resume rechecks saved records.':'Run stopped. Review results and diagnostics; Resume rechecks saved records.';
@@ -206,6 +236,7 @@ async function execute(){
   await runSounds.play(outcome,options.sounds);runOptions?.setBusy(false);
   for(const button of stopButtons){button.disabled=true;button.textContent='Stop run';}
   busy=false;$('start-run').disabled=false;$('connectwise-tab').disabled=false;$('refresh-tabs').disabled=false;
+  renderContactRecovery();
  }
  });
 }
@@ -236,6 +267,7 @@ async function main(){
  status.textContent='Review planned lookups, statuses, time totals, gaps and billing below. AUTO billing remains unknown until read from ConnectWise.';
  if(run.result){output.textContent=JSON.stringify(run.result,null,2);$('copy-run-result').disabled=false;}
  await showReports();$('start-run').onclick=execute;
+ renderContactRecovery();
  if(canDeleteValidatedRun(run)){
   const remove=document.createElement('button');remove.type='button';remove.id='delete-validated-run';remove.textContent='Delete validated run';
   primaryRunButton.insertAdjacentElement('afterend',remove);

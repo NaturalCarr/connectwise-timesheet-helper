@@ -1,5 +1,11 @@
 # Agent protocol
 
+## Explicit contact exceptions (0.15.3)
+
+Exact active email matching within Company remains the default. Never automatically substitute a fuzzy name or another Contact. A stopped ensureTicketQuality contact-lookup failure before Save may expose Keep current Contact and resume. Only an explicit click authorizes removal of that ticket's requestor override. Re-read fresh run storage under the browser-run lock, check background idle, verify the same saved ticket/Company and a nonempty current Contact, close only its matching email/Company contact picker with Escape, and verify Contact/email unchanged. Unknown dialogs, changed identity/search, a quality-save guard or uncertain time block the exception. No Save is sent by recovery.
+
+Persist the original requestor, current Contact and approval time under contactExceptions before changing the plan. Preserve every other field and all evidence. Resume performs normal field/duplicate/save verification for the revised plan. Keep exceptions visible in the run UI and final result. The original JSON remains unchanged; use the saved run rather than importing it again. Rake has no contact writes or exceptions.
+
 ## Blank New Ticket recovery and Rake settings (0.15.2)
 
 Stopped creation without a verified ticket ID may recover only a blank New Ticket whose Company and populated configurable defaults match the stopped plan. Summary, description, notes and unknown editable fields must be empty; Company-derived address/contact-phone metadata is ignored. Unknown dialogs, changed defaults, multiple drafts and rich notes in any frame stop recovery. Recheck the form immediately before the exact Ticket prompt's Don't Save action, verify closure, and repeat normal duplicate lookup. Never use the prompt's Save button or discard populated/unknown ticket work. Saved-ticket and Time Entry recovery retain their existing guards.

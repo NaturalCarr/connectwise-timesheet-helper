@@ -9,7 +9,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
   if (message?.action === 'helperBuild') {
-    sendResponse({ ok: true, version: '0.15.2', ticketSaveMethod: 'exact-element' });
+    sendResponse({ ok: true, version: '0.15.3', ticketSaveMethod: 'exact-element' });
     return false;
   }
   // Lease heartbeats must not wait behind a long ConnectWise action.
@@ -29,6 +29,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     enterNotes,
     recoverResumeDraft: recoverResumeDraftInTab,
     ensureTicketQuality: message => ensureTicketQualityInTab(message),
+    keepCurrentTicketContact: message=>keepCurrentTicketContactInTab(message),
     readIiqStatus: message => readIiqStatusInTab(message),
     listRakeOpenTickets: message => readRakeBoardInTab(message),
     checkRakeEligibility: message => checkRakeEligibilityInTab(message),
@@ -64,7 +65,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   });
   connectwiseActionQueue = pending.catch(() => {});
   pending.then(sendResponse, (error) => sendResponse({ ok: false,
-    error: `[Helper 0.15.2; ${message.action}] ${error.message}`,
+    error: `[Helper 0.15.3; ${message.action}] ${error.message}`,
     ticketId: Number.isSafeInteger(error.ticketId) ? error.ticketId : null }));
   return true;
 });

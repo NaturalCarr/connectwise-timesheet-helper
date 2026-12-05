@@ -1,5 +1,9 @@
 # Development notes and version history
 
+## 0.15.3 — Recover from missing staff contacts
+
+Stopped contact lookups now offer Keep current Contact and resume. This requires a user click for the affected ticket; there is no automatic fallback or fuzzy matching. The helper verifies ticket/Company identity, closes only the matching contact picker with Escape, and rechecks the unchanged Contact. It retains the original requestor and approved exception in the run record and final result, removes only that requestor override, then resumes through normal duplicate/save checks. Other quality fields, tickets and time are preserved. Uncertain saves and unrelated failures cannot use this action. Older stopped runs with the known contact-lookup error are supported.
+
 ## 0.15.2 — Blank ticket recovery and shared Rake settings
 
 Resume recognizes the Ticket confirmation prompt left after failed creation of a blank New Ticket. With the stopped creation plan, it checks the Company/defaults and empty work fields, preserves edited or ambiguous forms, chooses Don't Save on the exact prompt, and verifies closure before duplicate lookup. Existing Time Entry recovery remains separate. No production ticket changes were made during development.
