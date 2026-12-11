@@ -28,3 +28,5 @@ Read README.md and docs/AGENT_PROTOCOL.md before edits or browser operation. See
 - Optional site Contact fallback is an explicit user setting keyed by exact Company and Site. Use its configured email only after a fresh completed zero-result requestor search, require one active exact match, and retain the original requestor and fallback evidence. Never use it for ambiguous results, loading failures, uncertain saves or IIQ Rake.
 
 - After a fresh completed zero-result Contact search, the supplied requestor email may be written to the ticket Email field while retaining its valid selected/default Contact. Journal the exception, keep recipients cleared, and verify unchanged Contact plus the supplied Email after one Save and reload. Ambiguous or unavailable searches do not authorize this fallback.
+
+The public repository default branch is main. Publish main-repository changes from the sanitized checkout to origin/main; the Wiki has its own default branch and repository.

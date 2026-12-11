@@ -7,7 +7,7 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 const output=resolve(process.argv[2]||resolve(root,'.local/wiki-pages'));
 const repo='https://github.com/NaturalCarr/connectwise-timesheet-helper';
 const wiki=repo+'/wiki';
-const source=repo+'/blob/codex/reconstructed-history/docs/';
+const source=repo+'/blob/main/docs/';
 const read=name=>readFileSync(resolve(root,name),'utf8').replace(/\r\n/g,'\n');
 const topics=[
  ['ticket-instructions','Tickets-and-Time','Tickets and time'],
@@ -47,7 +47,7 @@ for(const section of sections){
 const readme=read('README.md');
 const compatibility=readme.match(/## Browser compatibility\n([\s\S]*?)(?=\n## )/)?.[1]?.trim();
 if(!compatibility)throw Error('README compatibility list was not found.');
-const wikiCompatibility=compatibility.replaceAll('src="docs/assets/','src="https://raw.githubusercontent.com/NaturalCarr/connectwise-timesheet-helper/codex/reconstructed-history/docs/assets/');
+const wikiCompatibility=compatibility.replaceAll('src="docs/assets/','src="https://raw.githubusercontent.com/NaturalCarr/connectwise-timesheet-helper/main/docs/assets/');
 const install=readme.match(/## Install\n([\s\S]*?)(?=\n## )/)?.[1]?.trim();
 if(!install)throw Error('README installation steps were not found.');
 const navigation=topics.map(([,page,title])=>'- ['+title+']('+wiki+'/'+page+')').join('\n');

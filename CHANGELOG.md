@@ -2,6 +2,7 @@
 
 ## Documentation
 
+- Renamed the public default branch to main and updated Wiki source and icon links.
 - Added Chrome and Brave compatibility rows with browser icons to the README and Wiki. Brave is marked tested; Chrome is marked expected compatible and untested.
 - Added GitHub Wiki guides, FAQ, sidebar and footer, with README feature links opening their matching Wiki pages. Public repository docs remain the editable sources.
 - Moved detailed README instructions into the user guide, added a separate FAQ, and linked both from a documentation home with repository search.
