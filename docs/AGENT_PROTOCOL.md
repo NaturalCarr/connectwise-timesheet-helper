@@ -2,7 +2,9 @@
 
 ## User documentation layout
 
-Keep the repository README to a short overview, install steps, feature summaries and links. Detailed instructions belong in docs/USAGE.md, common questions in docs/FAQ.md, and documentation navigation in docs/README.md. Use Read more links into those files instead of expanding the main README. Preserve contributor credits. The 0.15.13 layout below records the earlier same-page arrangement; this layout supersedes it.
+Keep the repository README to a short overview, install steps, feature summaries and links. Detailed instructions belong in docs/USAGE.md, common questions in docs/FAQ.md, and documentation navigation in docs/README.md. README Read more links lead to the corresponding GitHub Wiki pages. Preserve contributor credits. The 0.15.13 layout below records the earlier same-page arrangement; this layout supersedes it.
+
+The Wiki is generated from these public sources by tools/export-wiki.mjs. From the sanitized publishing checkout, run `node tools/export-wiki.mjs .local/wiki` with an initialized Wiki clone at that path. The exporter writes the home page, user-guide index, ten topic pages, FAQ, _Sidebar.md and _Footer.md, checks internal links, and never deletes pages or publishes automatically. Review its diff and push the Wiki’s default branch separately. Keep repo docs canonical; update them and re-export rather than hand-editing generated Wiki text. Retain unrelated Wiki pages and edits for review. No browser data, client settings or private presets belong in either repository.
 
 ## Site Acronym labels and README layout (0.15.13)
 

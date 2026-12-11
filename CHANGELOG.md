@@ -2,6 +2,7 @@
 
 ## Documentation
 
+- Added GitHub Wiki guides, FAQ, sidebar and footer, with README feature links opening their matching Wiki pages. Public repository docs remain the editable sources.
 - Moved detailed README instructions into the user guide, added a separate FAQ, and linked both from a documentation home with repository search.
 
 ## 0.15.13
