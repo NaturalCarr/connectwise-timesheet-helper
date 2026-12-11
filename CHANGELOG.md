@@ -1,5 +1,9 @@
 # Development notes and version history
 
+## Documentation
+
+- Moved detailed README instructions into the user guide, added a separate FAQ, and linked both from a documentation home with repository search.
+
 ## 0.15.13
 
 - Renamed School Acronym labels to Site Acronym. Existing JSON, settings and saved mappings keep their original keys.

@@ -1,5 +1,9 @@
 # Agent protocol
 
+## User documentation layout
+
+Keep the repository README to a short overview, install steps, feature summaries and links. Detailed instructions belong in docs/USAGE.md, common questions in docs/FAQ.md, and documentation navigation in docs/README.md. Use Read more links into those files instead of expanding the main README. Preserve contributor credits. The 0.15.13 layout below records the earlier same-page arrangement; this layout supersedes it.
+
 ## Site Acronym labels and README layout (0.15.13)
 
 Use Site Acronym in visible labels and current user guides. Retain school, schoolMappings, stored values and DOM IDs for compatibility; this is a display change, not a schema migration. Keep README feature summaries short and link to detailed instructions lower in the same document. Preserve contributor credits and put release-specific notes in CHANGELOG.md.

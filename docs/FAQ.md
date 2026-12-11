@@ -1,0 +1,59 @@
+# Frequently asked questions
+
+[Documentation home](README.md) · [User guide](USAGE.md) · [Project overview](../README.md)
+
+## Do I need ConnectWise API access?
+
+No. The extension uses the visible ConnectWise page in your signed-in browser. The CLI prepares and validates JSON; it doesn't submit records.
+
+## Can I use another AI agent to prepare my timesheet?
+
+Yes. The JSON contract is model independent. Give the agent the [work JSON guide](AGENTS.md) and your actual work facts.
+
+## Should I import the full JSON again after a run stops?
+
+Resume the saved run instead. It retains confirmed work and checks saved records before continuing. Importing the full JSON again loses that run's checkpoints.
+
+## What if I closed the ConnectWise tab?
+
+Open a replacement, select it in the runner's **ConnectWise tab** picker, and Resume the same run. See [History and Resume](USAGE.md#history-and-resume).
+
+## Why doesn't Stop or Cancel halt a Save immediately?
+
+A Save may already have reached ConnectWise. The helper finishes verification and retains the evidence before stopping, so an uncertain write isn't repeated.
+
+## What if a background action appears stuck?
+
+Use **Check action details** and **Check pending action / recover**. The action's age alone doesn't prove it stopped. Copy diagnostics if it can't reconcile the result; don't start another write to replace an uncertain one.
+
+## The ticket shows the requested Contact. Why does the runner still show a failure?
+
+The warning describes the last failed attempt. **Recheck requested Contact and resume** reads the current fields again without approving a Contact exception.
+
+## What if the requestor isn't in the Contact directory?
+
+After a fresh completed zero-result search, the helper can retain a valid selected/default Contact and set the ticket Email to the supplied requestor address. An optional site fallback Contact can also be selected. The original requestor stays in the work JSON, and notification recipients stay unchecked.
+
+## Does selecting a Contact or setting Email send a notification?
+
+No. Contact, Resources, and Cc recipients remain unchecked unless you explicitly request an email.
+
+## Can I remove old runs without deleting their tickets?
+
+Yes. **Delete from history** hides the run while retaining saved-work evidence; **Undo last deletion** restores it. **Delete validated run** removes an unused validation with an Undo copy. Neither action deletes CW tickets or time.
+
+## Why are lunch and Payroll Wrap missing from the Daily Report?
+
+They stay on the timesheet but are excluded from the report. Use `omitFromEod: true` to exclude another item without removing its ticket or time.
+
+## Can Site Acronyms be used for clients other than schools?
+
+Yes. Each acronym maps to an exact CW Company and Site. The legacy JSON key is still `school` and the settings key is `schoolMappings`, preserving existing files and saved mappings.
+
+## Does IIQ Rake change Incident IQ or create tickets?
+
+No. Rake reads IIQ and applies reviewed status changes to eligible CW tickets. It doesn't create tickets or time records, and it ignores Pending Closure, Completed, and Closed tickets.
+
+## Will updating the extension erase my settings?
+
+Keep the same extension folder, replace its files, and reload it. Settings stay in that browser profile. Let active saves finish verification before updating.
