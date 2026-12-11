@@ -45,12 +45,15 @@ for(const section of sections){
  pages.set(topic[1]+'.md','# '+topic[2]+'\n\n[Home]('+wiki+') · [User guide]('+wiki+'/User-guide) · [FAQ]('+wiki+'/FAQ)\n\n'+links(section[2].trim())+'\n');
 }
 const readme=read('README.md');
+const compatibility=readme.match(/## Browser compatibility\n([\s\S]*?)(?=\n## )/)?.[1]?.trim();
+if(!compatibility)throw Error('README compatibility list was not found.');
+const wikiCompatibility=compatibility.replaceAll('src="docs/assets/','src="https://raw.githubusercontent.com/NaturalCarr/connectwise-timesheet-helper/codex/reconstructed-history/docs/assets/');
 const install=readme.match(/## Install\n([\s\S]*?)(?=\n## )/)?.[1]?.trim();
 if(!install)throw Error('README installation steps were not found.');
 const navigation=topics.map(([,page,title])=>'- ['+title+']('+wiki+'/'+page+')').join('\n');
-pages.set('User-guide.md','# User guide\n\n## Install\n\n'+install+'\n\n## Workflows\n\n'+navigation+'\n\n[Frequently asked questions]('+wiki+'/FAQ)\n');
+pages.set('User-guide.md','# User guide\n\n## Browser compatibility\n\n'+wikiCompatibility+'\n\n## Install\n\n'+install+'\n\n## Workflows\n\n'+navigation+'\n\n[Frequently asked questions]('+wiki+'/FAQ)\n');
 pages.set('FAQ.md',links(read('docs/FAQ.md')));
-pages.set('Home.md','# ConnectWise Timesheet Helper\n\nGuides and answers for tickets, timesheets, Daily Reports, IIQ Rake, and recovery.\n\n- [Install and get started]('+wiki+'/User-guide)\n- [Frequently asked questions]('+wiki+'/FAQ)\n- [Download the extension]('+repo+'/releases/latest)\n- [Project repository]('+repo+')\n\nUse **Find a page or section** on the right to find a topic, or choose a guide below.\n\n## Guides\n\n'+navigation+'\n\n## JSON and development\n\n- [Prepare work JSON]('+source+'AGENTS.md)\n- [Daily JSON reference]('+source+'DAILY_JSON.md)\n- [Agent protocol and CLI commands]('+source+'AGENT_PROTOCOL.md)\n');
+pages.set('Home.md','# ConnectWise Timesheet Helper\n\nGuides and answers for tickets, timesheets, Daily Reports, IIQ Rake, and recovery.\n\n## Browser compatibility\n\n'+wikiCompatibility+'\n\n- [Install and get started]('+wiki+'/User-guide)\n- [Frequently asked questions]('+wiki+'/FAQ)\n- [Download the extension]('+repo+'/releases/latest)\n- [Project repository]('+repo+')\n\nUse **Find a page or section** on the right to find a topic, or choose a guide below.\n\n## Guides\n\n'+navigation+'\n\n## JSON and development\n\n- [Prepare work JSON]('+source+'AGENTS.md)\n- [Daily JSON reference]('+source+'DAILY_JSON.md)\n- [Agent protocol and CLI commands]('+source+'AGENT_PROTOCOL.md)\n');
 pages.set('_Sidebar.md','## Helper docs\n\n- [Home]('+wiki+')\n- [Install and user guide]('+wiki+'/User-guide)\n- [FAQ]('+wiki+'/FAQ)\n\n## Guides\n\n'+navigation+'\n\n## Links\n\n- [Download]('+repo+'/releases/latest)\n- [Repository]('+repo+')\n- [JSON reference]('+source+'DAILY_JSON.md)\n');
 pages.set('_Footer.md','[Wiki home]('+wiki+') · [FAQ]('+wiki+'/FAQ) · [Repository]('+repo+')\n\nDocumentation is maintained from the repository’s public docs.\n');
 for(const [name,text] of pages){

@@ -2,6 +2,12 @@
 
 [Documentation home](README.md) · [User guide](USAGE.md) · [Project overview](../README.md)
 
+## Which browsers work with the helper?
+
+Brave is tested. Chrome is expected to work with the same extension ZIP, but hasn't been tested yet. In Chrome, use `chrome://extensions`; in Brave, use `brave://extensions`. Enable Developer mode and load the extracted folder.
+
+Firefox isn't supported by the current build because the helper uses Chromium's debugger API. See [Mozilla's compatibility notes](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Chrome_incompatibilities).
+
 ## Do I need ConnectWise API access?
 
 No. The extension uses the visible ConnectWise page in your signed-in browser. The CLI prepares and validates JSON; it doesn't submit records.
