@@ -4,7 +4,7 @@
 
 ## Which browsers work with the helper?
 
-Brave is tested. Chrome is expected to work with the same extension ZIP, but hasn't been tested yet. In Chrome, use `chrome://extensions`; in Brave, use `brave://extensions`. Enable Developer mode and load the extracted folder.
+Chrome and Brave are both verified. In Chrome, use `chrome://extensions`; in Brave, use `brave://extensions`. Enable Developer mode and load the extracted folder.
 
 Firefox isn't supported by the current build because the helper uses Chromium's debugger API. See [Mozilla's compatibility notes](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Chrome_incompatibilities).
 
