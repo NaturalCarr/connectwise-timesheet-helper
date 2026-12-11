@@ -6,8 +6,8 @@ Create tickets, enter time, and build Daily Reports through your signed-in Conne
 
 | Browser | Status |
 | --- | --- |
-| <img src="docs/assets/browsers/chrome.svg" width="20" height="20" alt=""> **Chrome** | ✅ Verified |
-| <img src="docs/assets/browsers/brave.svg" width="20" height="20" alt=""> **Brave** | ✅ Verified |
+| [<img src="docs/assets/browsers/chrome.svg" width="20" height="20" alt=""> **Chrome**](https://www.google.com/chrome/) | ✅ Verified |
+| [<img src="docs/assets/browsers/brave.svg" width="20" height="20" alt=""> **Brave**](https://brave.com/download/) | ✅ Verified |
 
 ## Install
 
