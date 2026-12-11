@@ -1,5 +1,49 @@
 # Development notes and version history
 
+## 0.15.12
+
+- Missing directory Contacts can retain the selected/default Contact while using the supplied requestor email in the ticket Email field.
+- Site fallback Contacts also keep the original requestor’s ticket Email. Verify Contact and Email after one Save and reload, with recipients unchecked.
+
+## 0.15.11
+
+- Added optional Contact fallbacks per exact Company and Site, matched by email after a fresh zero-result requestor search. Kept original requestors and fallback evidence in saved runs.
+- Added site-contact settings import for review and save. Shared defaults stay unconfigured.
+- Added Recheck requested Contact and resume and clarified that Contact warnings describe the last failed attempt.
+- Preserved uncertain-quality-save guards even when the visible fields now match.
+
+## 0.15.10
+
+- Added a per-ticket runner recovery to use the configured Ticket Owner after an assignment failure or a rejected Site Save with an unassigned owner.
+- Site Save checks now report the Ticket Owner required-field error without waiting for the full confirmation timeout.
+
+## 0.15.9
+
+- Added Delete from history with Undo while retaining saved-work evidence and report totals.
+- Added Cancel action in Background action, with checkpoint cancellation before Save and deferred cancellation during Save verification.
+
+## 0.15.8 — Expanded blank-draft defaults
+
+Read-only inspection of the blocked live New Ticket showed blank Summary/description plus default scheduling Where/Reminder/Status, Team/Ticket Where, billing choices and zero finance estimates. Recovery now recognizes those narrowly identified fields only when value equals the page-provided defaultValue; finance amounts must also be zero. Scheduling Status is scoped to the resource editor, leaving the main ticket Status checked against the stopped plan. Scheduled resources, dates, notes, nonzero amounts, edited defaults and unknown fields still block. Diagnostics report all blockers together. No live Save, discard or Resume was performed during inspection.
+
+## 0.15.7 — New Ticket hover movement and blank Hours
+
+New Ticket dropdown choices get bounded remeasurement after hover, before any mouse press. Each changed position gets another ticket/target hit check; one press/release is sent only after the position settles. Save and other roles retain their previous limits. Blank-ticket recovery recognizes cw_hours only at 0 or 0.00. Nonzero hours and other edited/unknown fields remain protected. Supplied diagnostics did not include the Hours value, so zero isn't assumed for the user's draft.
+
+## 0.15.6 — Wait for the visible Contact search window
+
+Contact lookup scopes search controls, rows and result counts to one visible Select a Contact window. It waits for editable filters instead of accepting a hidden email field elsewhere on the page. An already-open window is reused. Ambiguous windows and confirmation prompts stop before search or selection. Failed readiness includes field/window counts and doesn't claim the staff contact is missing. Exact active email and Company matching, one Save and reload verification remain unchanged.
+
+## 0.15.5 — Pending action details and recovery
+
+Added action age, caller-tab checks and a persistent lifecycle journal. A run can inspect pending work without queuing behind it. Recovery uses the selected CW tab, checks the stopped draft and searches for existing tickets once the background is idle. It never clears an active write or creates a ticket. Original failures and recovery attempts stay in copied diagnostics. Resume-click behavior is unchanged.
+
+## 0.15.4 — Close the actual Contact picker and preserve recovery errors
+
+Live inspection found a name-filtered Select a Contact window with blank Company/email filters. Recovery had incorrectly required the original email search even though it only needed to close the window. It now identifies the Contact window and its own closePicker X, checks the ticket/Company and unchanged Contact/email, and verifies closure. It never selects a row. Actual email lookup now initializes the exact Company filter and clears stale names before searching; unique active email matching is unchanged.
+
+Injected Contact inspection errors return structured reasons instead of disappearing behind Current Contact could not be verified. Recovery attempts, approvals and failures are copied into run diagnostics; failure persistence stays under the browser-run lock. No CW Save was performed during live inspection; only the blocked search window was closed.
+
 ## 0.15.3 — Recover from missing staff contacts
 
 Stopped contact lookups now offer Keep current Contact and resume. This requires a user click for the affected ticket; there is no automatic fallback or fuzzy matching. The helper verifies ticket/Company identity, closes only the matching contact picker with Escape, and rechecks the unchanged Contact. It retains the original requestor and approved exception in the run record and final result, removes only that requestor override, then resumes through normal duplicate/save checks. Other quality fields, tickets and time are preserved. Uncertain saves and unrelated failures cannot use this action. Older stopped runs with the known contact-lookup error are supported.

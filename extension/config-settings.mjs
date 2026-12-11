@@ -1,4 +1,5 @@
 import { validateSchoolMappings, settingsWithJsonSchools } from './school-mappings.mjs';
+import {validateSiteContacts} from './site-contacts.mjs';
 export const configKey = 'helperSettings:ticketDefaults';
 export const configFields = ["company","site","contact","board","status","completedStatus","type","subtype","priority","agreement","source"];
 export function validateDefaults(value) {
@@ -8,6 +9,7 @@ export function validateDefaults(value) {
     result[key] = value[key].trim();
   }
   result.schoolMappings=validateSchoolMappings(value.schoolMappings);
+  if(value.siteFallbackContacts!==undefined)result.siteFallbackContacts=validateSiteContacts(value.siteFallbackContacts);
   return result;
 }
 export async function configuredDefaults(base, storage = chrome.storage.local) {

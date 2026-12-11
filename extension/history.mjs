@@ -1,7 +1,7 @@
 import { recoverInterruptedRuns } from './run-health.mjs';
 import { allRuns, combinedReports, reviewPlan, verifiedEntry, renderReport } from './workflow.mjs';
 import { attachReportEditor } from './report-editor.mjs';
-import {canDeleteValidatedRun,deleteValidatedRun,restoreValidatedRun} from './run-delete.mjs';
+import {canDeleteValidatedRun,deleteValidatedRun,restoreValidatedRun,hideHistoryRun,restoreHistoryRun} from './run-delete.mjs';
 const $=id=>document.getElementById(id);
 let storedRuns=[],pageIndex=0,loadVersion=0;const pageSize=6;
 const duration=minutes=>Math.floor(minutes/60)+'h '+Math.round(minutes%60)+'m';
@@ -9,10 +9,10 @@ const make=(tag,className,text)=>{const el=document.createElement(tag);if(classN
 async function showLatestUndo(){
  $('undo-deleted-run')?.remove();
  const data=await chrome.storage.local.get(null);
- const deleted=Object.entries(data).filter(([key,value])=>key.startsWith('deletedRun:')&&canDeleteValidatedRun(value?.run)).sort((a,b)=>b[1].deletedAt.localeCompare(a[1].deletedAt))[0];
+ const deleted=Object.entries(data).filter(([key,value])=>(key.startsWith('deletedRun:')&&canDeleteValidatedRun(value?.run))||key.startsWith('hiddenRun:')).sort((a,b)=>b[1].deletedAt.localeCompare(a[1].deletedAt))[0];
  if(!deleted)return;
  const undo=make('button','','Undo last deletion');undo.id='undo-deleted-run';undo.type='button';
- undo.onclick=async()=>{try{await restoreValidatedRun(deleted[1].run.id,chrome.storage.local,navigator.locks);await load();}catch(error){$('history-status').textContent=error.message;}};
+ undo.onclick=async()=>{try{await (deleted[0].startsWith('hiddenRun:')?restoreHistoryRun:restoreValidatedRun)(deleted[1].id||deleted[1].run.id,chrome.storage.local,navigator.locks);await load();}catch(error){$('history-status').textContent=error.message;}};
  $('history-status').append(undo);
 }
 function renderRuns(){
@@ -28,11 +28,11 @@ function renderRuns(){
   const checkpoint=new Date(run.updatedAt);const updated=Number.isNaN(checkpoint.getTime())?'Unknown':checkpoint.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   info.append(dateLabel,title,badge,make('p','',items.length+' ticket'+(items.length===1?'':'s')+' · '+verified+'/'+planned+' time entries verified · Updated '+updated));
   const link=make('a','button-link'+(state==='stopped'?' primary':''),state==='completed'?'View results':state==='ready'?'Review run':state==='running'?'Open run':'Resume run');link.href='runner.html#source=history&runId='+encodeURIComponent(run.id);head.append(info,link);article.append(head);
-  if(canDeleteValidatedRun(run)){
-   const remove=make('button','','Delete validated run');remove.type='button';
+  if(state!=='running'){
+   const remove=make('button','',canDeleteValidatedRun(run)?'Delete validated run':'Delete from history');remove.type='button';
    remove.onclick=async()=>{remove.disabled=true;try{
-    await deleteValidatedRun(run.id,chrome.storage.local,navigator.locks);await load();
-    $('history-status').replaceChildren(document.createTextNode('Validated run deleted. '));
+    await (canDeleteValidatedRun(run)?deleteValidatedRun(run.id,chrome.storage.local,navigator.locks):hideHistoryRun(run.id,chrome.storage.local,navigator.locks,()=>chrome.runtime.sendMessage({action:'helperHealth'})));await load();
+    $('history-status').replaceChildren(document.createTextNode('Run removed from history. Saved work is retained. '));
     await showLatestUndo();
    }catch(error){$('history-status').textContent=error.message;remove.disabled=false;}};
    article.append(remove);
@@ -48,7 +48,7 @@ function renderTotals(days){$('totals').replaceChildren();if(!days.length){$('to
  const details=make('details');details.append(make('summary','','Coverage and gaps'),make('p','',day.gaps.length+' gaps · '+day.overlaps.length+' overlaps · '+duration(day.shortfallMinutes)+' short of the 8.5-hour target. Gaps are not counted as work.'));card.append(head,breakdown,details);$('totals').append(card);}
 }
 async function load(){const version=++loadVersion;$('refresh').disabled=true;$('history-status').textContent='';
- try{await recoverInterruptedRuns(navigator.locks,chrome.storage.local);const runs=await allRuns();if(version!==loadVersion)return;storedRuns=runs;renderRuns();$('run-count').textContent=runs.length;$('attention-count').textContent=runs.filter(r=>r.state!=='completed').length;
+ try{await recoverInterruptedRuns(navigator.locks,chrome.storage.local);const runs=await allRuns({includeHidden:true});const hidden=await chrome.storage.local.get(null);if(version!==loadVersion)return;storedRuns=runs.filter(r=>!hidden['hiddenRun:'+r.id]);renderRuns();$('run-count').textContent=runs.length;$('attention-count').textContent=runs.filter(r=>r.state!=='completed').length;
  const entries=new Map();for(const run of [...runs].reverse())for(let i=0;i<((run.evidence||run.result)?.results||[]).length;i++){const result=(run.evidence||run.result).results[i],item=run.plan.tickets[i];for(let j=0;j<(result.entries||[]).length;j++){const saved=result.entries[j],entry=item?.timeEntries[j];if(result.ticketId&&entry&&verifiedEntry(saved))entries.set([result.ticketId,entry.date,entry.start,entry.end,entry.notes].join('|'),{...entry,billable:saved.billable||entry.billable});}}
  const total=reviewPlan({tickets:[{ticket:{summary:'Verified time'},timeEntries:[...entries.values()]}]});renderTotals(total.days);$('saved-time').textContent=duration(total.days.reduce((n,d)=>n+d.totalMinutes,0));
  const reports=combinedReports(runs).reverse();$('report-empty').hidden=!!reports.length;$('report-edit').hidden=!reports.length;$('dates').disabled=!reports.length;$('copy').disabled=!reports.length;

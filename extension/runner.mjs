@@ -1,8 +1,9 @@
-import { checkBackground, recoverInterruptedRuns } from './run-health.mjs';
+import { checkBackground, inspectBackground, recoverInterruptedRuns } from './run-health.mjs';
 import { openPlannedEod } from './planned-eod.mjs';
 import { createRunMascot } from './run-mascot.mjs';
 import { renderRunReview } from './run-review.mjs';
-import { applyTicketOwner } from './owner-settings.mjs';
+import { applyTicketOwner,requireTicketOwner } from './owner-settings.mjs';
+import {ownerRecoveryCandidate,approveOwnerRecovery} from './owner-recovery.mjs';
 import { executePlan } from './execute-plan.mjs';
 import { chooseConnectWiseTab, mainWorkspaceTab } from './navigation.mjs';
 import { allRuns, saveRun, resumePlan, reviewPlan, combinedReports, diagnostic, mergeEvidence, reviewText, correctPendingHuddles } from './workflow.mjs';
@@ -11,6 +12,9 @@ import { recordRunnerFailure } from './runner-failure.mjs';
 import {canDeleteValidatedRun,deleteValidatedRun,restoreValidatedRun,assertRunAvailable} from './run-delete.mjs';
 import {mountRunOptions,createRunSounds,executeWithRetries} from './run-options.mjs';
 import {contactRecoveryCandidate,keepContactInPlan} from './contact-recovery.mjs';
+import {describeHealth,reconcilePendingRun} from './pending-recovery.mjs';
+import {configuredDefaults} from './config-settings.mjs';
+import {siteFallbackContact} from './site-contacts.mjs';
 const $=id=>document.getElementById(id),status=$('status'),output=$('result');
 const mascot=createRunMascot($('run-mascot'));
 const primaryRunButton=$('start-run'),topRunButton=$('start-run-top');
@@ -43,13 +47,61 @@ $('connectwise-tab').onchange=async()=>{
  }catch(error){$('tab-picker-status').textContent=error.message;}
 };
 const copyIcon=$('copy-run-result').innerHTML;
+async function pendingLog(action,detail){
+ const event={time:new Date().toISOString(),action:'pendingRecovery:'+action,detail};
+ run.pendingRecoveryLog=(run.pendingRecoveryLog||[]).concat(event).slice(-100);
+ await saveRun(run);renderPendingLog();
+}
+function renderPendingLog(){
+ output.textContent=JSON.stringify({...run.result,originalFailure:run.pendingOriginalFailure,backgroundHealth:run.backgroundHealth,pendingRecoveryLog:run.pendingRecoveryLog},null,2);
+ $('copy-run-result').disabled=false;
+}
+async function inspectPending(){
+ const health=await inspectBackground(chrome.runtime);
+ $('action-health').textContent=describeHealth(health);
+ return health;
+}
+$('cancel-action').onclick=async()=>{try{const h=await inspectPending();const a=h.actions?.find(a=>a.phase==='running')||h.actions?.[0];if(!a)throw Error('No active action.');const r=await chrome.runtime.sendMessage({action:'cancelBackgroundAction',actionId:a.id});if(!r?.ok)throw Error(r?.error||'Cancellation failed.');if(busy)stopRequested=true;$('action-health').textContent=r.deferred?'Cancel requested. Save verification will finish first.':'Cancel requested. Waiting for a safe checkpoint. Draft changes are retained.';}catch(e){$('action-health').textContent=e.message;}};
+$('inspect-pending').onclick=async()=>{try{
+ const health=await inspectPending();
+ if(!busy&&run)await navigator.locks.request('connectwise-helper-browser-run',{ifAvailable:true},async lock=>{
+  if(!lock)return;await assertRunAvailable(run.id,chrome.storage.local);
+  const fresh=(await chrome.storage.local.get('runHistory:'+run.id))['runHistory:'+run.id];
+  if(!fresh)return;run=fresh;run.backgroundHealth=health;await pendingLog('inspection',health);
+ });
+}catch(error){$('action-health').textContent=error.message;}};
+$('recover-pending').onclick=async()=>{
+ if(busy){await inspectPending().catch(error=>{$('action-health').textContent=error.message;});return;}
+ try{await navigator.locks.request('connectwise-helper-browser-run',{ifAvailable:true},async lock=>{
+  if(!lock)throw Error('Another runner is active. Wait for it to finish before recovery.');
+  await assertRunAvailable(run.id,chrome.storage.local);
+  const fresh=(await chrome.storage.local.get('runHistory:'+run.id))['runHistory:'+run.id];
+  if(!fresh)throw Error('Saved run was not found.');run=fresh;
+  if(!run.pendingOriginalFailure)run.pendingOriginalFailure=structuredClone(run.result);
+  busy=true;$('recover-pending').disabled=true;$('connectwise-tab').disabled=true;$('refresh-tabs').disabled=true;
+  try{
+   const chosen=Number($('connectwise-tab').value);
+   if(!chosen)throw Error('Choose a valid ConnectWise tab above, then recover.');
+   const actual=await chooseConnectWiseTab(new URLSearchParams({tabId:String(chosen)}));
+   if(actual!==chosen)throw Error('The selected tab was closed. Refresh tabs and choose its replacement.');
+   const result=await reconcilePendingRun(run,chosen,{
+    health:async()=>{const health=await inspectPending();run.backgroundHealth=health;return health;},
+    recoverDraft:(id,fields)=>send('recoverResumeDraft',id,fields),
+    openTicket:async(id,fields)=>(await send('openTicket',id,fields)).verified,
+    findTickets:async(id,ticket)=>(await send('findTickets',id,{ticket})).matches
+   },pendingLog);
+   run.browserTabId=chosen;await pendingLog('reconciled',result);status.textContent=result.message;
+  }catch(error){await pendingLog('failed',{error:error.message});throw error;}
+  finally{busy=false;$('recover-pending').disabled=false;$('connectwise-tab').disabled=false;$('refresh-tabs').disabled=false;}
+ });}catch(error){status.textContent=error.message;}
+};
 $('copy-run-result').onclick=async()=>{try{await navigator.clipboard.writeText(output.textContent);$('copy-run-status').textContent='Results copied.';}catch(e){$('copy-run-status').textContent=e.message;}};
 $('copy-diagnostics').innerHTML=copyIcon;
-$('copy-diagnostics').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(run?.diagnostics||[],null,2));$('copy-run-status').textContent='Redacted diagnostics copied.';}catch(e){$('copy-run-status').textContent=e.message;}};
+$('copy-diagnostics').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify({diagnostics:run?.diagnostics||[],originalFailure:run?.pendingOriginalFailure||run?.result,backgroundHealth:run?.backgroundHealth,pendingRecoveryLog:run?.pendingRecoveryLog||[]},null,2));$('copy-run-status').textContent='Diagnostics and recovery details copied.';}catch(e){$('copy-run-status').textContent=e.message;}};
 async function send(action,tabId,fields={}) {
   mascot.heartbeat();
   let result;
-  const waiting=setTimeout(()=>{mascot.set('stopped');status.textContent='Waiting for background action '+action+'. It may still be active. Close runner tabs and reload the extension before resuming; do not start a second run.';},30000);
+  const waiting=setTimeout(()=>{mascot.set('stopped');status.textContent='Waiting for background action '+action+'. It may still be active. Use Check action details to inspect it; no second write will be sent.';inspectPending().catch(()=>{});},30000);
   try{result=await chrome.runtime.sendMessage({action,tabId,...fields});}
   catch(error){
     clearTimeout(waiting);
@@ -60,8 +112,11 @@ async function send(action,tabId,fields={}) {
     throw error;
   }
   clearTimeout(waiting);
-  if(!result?.ok){const error=new Error(result?.error||action+' failed.');if(Number.isSafeInteger(result?.ticketId))error.ticketId=result.ticketId;
-    const info=diagnostic(action,error,fields.ticketId||error.ticketId); 
+  if(result?.contactFallback){run.contactFallbacks=(run.contactFallbacks||[]).concat(result.contactFallback);await saveRun(run);}
+  if(result?.cancelRequested)stopRequested=true;
+  if(!result?.ok){const error=new Error(result?.error||action+' failed.');error.userStopped=!!result?.userStopped;if(Number.isSafeInteger(result?.ticketId))error.ticketId=result.ticketId;
+    const info=diagnostic(action,error,fields.ticketId||error.ticketId);
+    if(result?.contactFallback)info.contactFallback=result.contactFallback;
     if(fields.entry)info.entry={date:fields.entry.date,start:fields.entry.start,end:fields.entry.end};
     try{const state=await chrome.runtime.sendMessage({action:'inspectRunDiagnostics',tabId});if(state?.ok)info.controls=state.frames;}catch{}
     run.diagnostics=(run.diagnostics||[]).concat(info).slice(-100);await saveRun(run);throw error;}
@@ -70,12 +125,15 @@ async function send(action,tabId,fields={}) {
 $('preview-json-eod').onclick=async()=>{try{if(run?.plan)await openPlannedEod(run.plan);}catch(error){$('copy-run-status').textContent=error.message;}};
 function showReview(plan){$('preview-json-eod').disabled=false;renderRunReview($('review'),plan);}
 function renderContactRecovery(){
+ renderOwnerRecovery();
  $('contact-recovery')?.remove();const candidate=contactRecoveryCandidate(run);
- if(!candidate&&!run?.contactExceptions?.length)return;
+ if(!candidate&&!run?.contactExceptions?.length&&!run?.contactFallbacks?.length)return;
  const box=document.createElement('section');box.id='contact-recovery';box.className='notice';box.setAttribute('aria-label','Contact lookup recovery');
  for(const exception of run.contactExceptions||[]){const note=document.createElement('p');note.textContent='Contact exception approved for CW #'+exception.ticketId+': kept '+exception.kept.contact+'. Originally requested: '+(exception.requested.name||exception.requested.email)+'.';box.append(note);}
+ for(const fallback of run.contactFallbacks||[]){const note=document.createElement('p');note.textContent='Contact fallback on CW #'+fallback.ticketId+': '+(fallback.selected.name||fallback.selected.email)+' ('+fallback.status+'). Requestor: '+fallback.requested.email+(fallback.ticketEmail?'. Ticket Email: '+fallback.ticketEmail:'')+'.';box.append(note);}
  if(candidate){
-  const note=document.createElement('p');note.textContent='The requested Contact '+(candidate.requestor.name||candidate.requestor.email)+' could not be verified in this Company. You can keep the Contact currently on CW #'+candidate.ticketId+' for this ticket only, or correct the CW contact and Resume normally.';box.append(note);
+  const note=document.createElement('p');note.textContent='The last attempt could not verify '+(candidate.requestor.name||'the requested Contact')+' ('+candidate.requestor.email+') on CW #'+candidate.ticketId+'. Recheck if the ticket now shows that email, or keep the current Contact for this ticket only.';box.append(note);
+  const recheck=document.createElement('button');recheck.type='button';recheck.textContent='Recheck requested Contact and resume';recheck.disabled=busy;recheck.onclick=()=>execute();box.append(recheck);
   const button=document.createElement('button');button.type='button';button.textContent='Keep current Contact and resume';button.disabled=busy;box.append(button);
   button.onclick=async()=>{
    if(busy)return;await runSounds.arm();busy=true;button.disabled=true;primaryRunButton.disabled=true;
@@ -85,11 +143,12 @@ function renderContactRecovery(){
     await assertRunAvailable(run.id,chrome.storage.local);
     const fresh=(await chrome.storage.local.get('runHistory:'+run.id))['runHistory:'+run.id];
     if(JSON.stringify(contactRecoveryCandidate(fresh))!==JSON.stringify(candidate))throw Error('The stopped contact issue changed. Reopen this saved run.');
-    run=fresh;await checkBackground(chrome.runtime);
+    run=fresh;try{run.diagnostics=(run.diagnostics||[]).concat(diagnostic('contactRecovery','User requested keeping the current Contact for this ticket.',candidate.ticketId)).slice(-100);await saveRun(run);await checkBackground(chrome.runtime);
     const chosen=Number($('connectwise-tab').value);if(!chosen)throw Error('Choose the ConnectWise tab containing this stopped ticket.');
     status.textContent='Verifying the current Contact and closing only its matching contact picker…';
     const kept=await send('keepCurrentTicketContact',chosen,{ticketId:candidate.ticketId,company:candidate.company,requestorEmail:candidate.requestor.email});
-    const next=keepContactInPlan(run,candidate,kept);await saveRun(next);run=next;showReview(run.plan);resume=true;
+    const next=keepContactInPlan(run,candidate,kept);next.diagnostics=(next.diagnostics||[]).concat(diagnostic('contactRecovery','Current Contact verified unchanged; exception approved.',candidate.ticketId)).slice(-100);await saveRun(next);run=next;showReview(run.plan);resume=true;
+    }catch(error){const failure=diagnostic('contactRecovery',error,candidate.ticketId);run.diagnostics=(run.diagnostics||[]).concat(failure).slice(-100);run.result={...run.result,contactRecoveryError:failure};output.textContent=JSON.stringify(run.result,null,2);try{await saveRun(run);}catch(storageError){error.message+=' Local recovery details could not be saved: '+storageError.message;}throw error;}
    });}catch(error){status.textContent=error.message;}
    finally{busy=false;primaryRunButton.disabled=false;renderContactRecovery();}
    if(resume)await execute();
@@ -97,13 +156,42 @@ function renderContactRecovery(){
  }
  status.insertAdjacentElement('afterend',box);
 }
+function renderOwnerRecovery(){
+ $('owner-recovery')?.remove();const candidate=ownerRecoveryCandidate(run);
+ if(!candidate&&!run?.ownerExceptions?.length)return;
+ const box=document.createElement('section');box.id='owner-recovery';box.className='notice';box.setAttribute('aria-label','Ticket Owner recovery');
+ for(const exception of run.ownerExceptions||[]){const note=document.createElement('p');note.textContent='Ticket Owner recovery for CW #'+exception.ticketId+': '+exception.replacementOwner+' ('+exception.status+').';box.append(note);}
+ if(candidate){
+  const note=document.createElement('p');note.textContent='Ticket Owner could not be assigned on CW #'+candidate.ticketId+'. Use your Ticket Owner saved in Settings for this ticket, then recheck the stopped work.';box.append(note);
+  const button=document.createElement('button');button.type='button';button.textContent='Use my Ticket Owner and resume';button.disabled=busy;box.append(button);
+  button.onclick=async()=>{
+   if(busy)return;busy=true;button.disabled=true;primaryRunButton.disabled=true;let resume=false;
+   try{await navigator.locks.request('connectwise-helper-browser-run',{ifAvailable:true},async lock=>{
+    if(!lock)throw Error('Another run is active. Wait before owner recovery.');
+    await assertRunAvailable(run.id,chrome.storage.local);await checkBackground(chrome.runtime);
+    const fresh=(await chrome.storage.local.get('runHistory:'+run.id))['runHistory:'+run.id];
+    const owner=await requireTicketOwner();const next=approveOwnerRecovery(fresh,candidate,owner);
+    const chosen=Number($('connectwise-tab').value);if(!chosen)throw Error('Choose the ConnectWise tab containing this ticket.');
+    next.pendingOriginalFailure=next.pendingOriginalFailure||structuredClone(next.result);
+    await saveRun(next);run=next;
+    const recovery=await send('recoverTicketOwner',chosen,{...candidate,owner});
+    if(!recovery.verified)throw Error('Ticket Owner was not verified after recovery.');
+    run.ownerExceptions.at(-1).status='saved_verified';run.ownerExceptions.at(-1).previousOwner=recovery.previousOwner;
+    await saveRun(run);showReview(run.plan);resume=true;
+   });}catch(error){status.textContent=error.message;}
+   finally{busy=false;primaryRunButton.disabled=false;renderOwnerRecovery();}
+   if(resume)await execute();
+  };
+ }
+ status.insertAdjacentElement('afterend',box);
+}
 async function showReports(){
- const reports=combinedReports(await allRuns());
+ const reports=combinedReports(await allRuns({includeHidden:true}));
  if(!reports.length){$('daily-report').hidden=true;return;}
  for(const report of reports){const key='eodDraft:'+report.date;const saved=(await chrome.storage.local.get(key))[key];
   if(saved)for(const row of report.tickets){const override=saved[row.ticketId];if(override && override.source===JSON.stringify([row.notes,row.nextStep])){row.notes=override.notes;row.nextStep=override.nextStep;}}
  }
- const sources=new Map(combinedReports(await allRuns()).map(r=>[r.date,new Map(r.tickets.map(t=>[t.ticketId,JSON.stringify([t.notes,t.nextStep])]))]));
+ const sources=new Map(combinedReports(await allRuns({includeHidden:true})).map(r=>[r.date,new Map(r.tickets.map(t=>[t.ticketId,JSON.stringify([t.notes,t.nextStep])]))]));
  $('daily-report').hidden=false;
  attachReportEditor(reports,{select:$('email-date'),preview:$('email-preview'),editor:$('email-editor'),copy:$('copy-daily-email'),status:$('email-status'),onSave:async(report)=>{
   const value=Object.fromEntries(report.tickets.map(row=>[row.ticketId,{notes:row.notes,nextStep:row.nextStep,source:sources.get(report.date).get(row.ticketId)}]));
@@ -143,7 +231,11 @@ async function execute(){
   run.state='running';await saveRun(run);
   const driver = {
     async ensureTicketQuality(ticketId, ticket) {
-      return (await send('ensureTicketQuality', tabId, {ticketId,ticket})).verified;
+      const settings=await configuredDefaults({});
+      const fallback=Object.hasOwn(settings,'siteFallbackContacts')?siteFallbackContact(settings,ticket.company,ticket.site):ticket.fallbackContact;
+      const effective={...ticket};delete effective.fallbackContact;
+      if(fallback)effective.fallbackContact=fallback;
+      return (await send('ensureTicketQuality', tabId, {ticketId,ticket:effective})).verified;
     },
     async recoverResumeDraft(ticketId, entries, creationTicket) {
       return send('recoverResumeDraft', tabId, { ticketId, entries, creationTicket });
@@ -218,6 +310,7 @@ async function execute(){
     list.children[progress.ticketIndex].textContent=plan.tickets[progress.ticketIndex].ticket.summary+' — '+progress.action+' ('+progress.state+')';
   }}),{shouldStop:()=>stopRequested,enabled:options.autoRetry,limit:options.retryLimit,beforeRetry:async()=>{const health=await checkBackground(chrome.runtime);if(health.pending>0)throw new Error('A background action is still active. Automatic retry stopped.');},onRetry:async(count,maximum)=>{run.retryCount=count;await saveRun(run);status.textContent='Retry '+count+' of '+maximum+' — rechecking saved progress…';}});
   if(run.contactExceptions?.length)result.contactExceptions=structuredClone(run.contactExceptions);
+  if(run.pendingRecoveryLog?.length){result.pendingRecoveryLog=structuredClone(run.pendingRecoveryLog);result.originalFailure=run.pendingOriginalFailure;result.backgroundHealth=run.backgroundHealth;}
   run.evidence=mergeEvidence(run.evidence,result);run.result=result;if(!result.ok){const stopped=result.results.at(-1);run.diagnostics=(run.diagnostics||[]).concat(diagnostic(stopped.step,stopped.error,stopped.ticketId)).slice(-100);}run.state=result.ok?'completed':'stopped';await saveRun(run);if(!result.ok)mascot.set('stopped');
   output.textContent=JSON.stringify(result,null,2);$('copy-run-result').disabled=false;
   status.textContent=result.ok?'Run saved and verified. Combined Daily Report reports are below.':result.userStopped?'Run stopped by you. Saved progress is retained; Resume rechecks saved records.':'Run stopped. Review results and diagnostics; Resume rechecks saved records.';
@@ -266,7 +359,9 @@ async function main(){
  await refreshTabs();
  status.textContent='Review planned lookups, statuses, time totals, gaps and billing below. AUTO billing remains unknown until read from ConnectWise.';
  if(run.result){output.textContent=JSON.stringify(run.result,null,2);$('copy-run-result').disabled=false;}
+ if(run.pendingRecoveryLog?.length)renderPendingLog();
  await showReports();$('start-run').onclick=execute;
+ inspectPending().catch(error=>{$('action-health').textContent=error.message;});
  renderContactRecovery();
  if(canDeleteValidatedRun(run)){
   const remove=document.createElement('button');remove.type='button';remove.id='delete-validated-run';remove.textContent='Delete validated run';

@@ -8,7 +8,7 @@ test('contact picker matches email despite a different display name and rejects 
  const browser=await chromium.launch({executablePath:'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',headless:true});
  try{
   const page=await browser.newPage();
-  await page.setContent(`<h2>Service Ticket #123 - Example</h2><input class="cw_company" value="Example Co"><input class="cw_contact" value="IIQ Tickets"><input class="cw_emailAddress" value="generic@example.org"><input id="Email_Address-input" value="staff@example.org"><input id="Company_Name-input" value='"Example Co"'><div>1 - 1 of 1</div><table><tr class="cw-ml-row"><td><a href="#">Different Display Name</a></td><td>Active</td><td>Example Co</td><td>staff@example.org</td></tr></table>`);
+  await page.setContent(`<h2>Service Ticket #123 - Example</h2><input class="cw_company" value="Example Co"><input class="cw_contact" value="IIQ Tickets"><input class="cw_emailAddress" value="generic@example.org"><div class="cw-gxt-wnd"><div class="x-window-draggable">Select a Contact</div><div class="contactpickerlist"><input id="First_Name-input"><input id="Last_Name-input"><button class="cw-toolbar-search">Search</button><input id="Email_Address-input" value="staff@example.org"><input id="Company_Name-input" value='"Example Co"'><div>1 - 1 of 1</div><table><tr class="cw-ml-row"><td><a href="#">Different Display Name</a></td><td>Active</td><td>Example Co</td><td>staff@example.org</td></tr></table></div></div>`);
   await page.addScriptTag({content:source});
   assert.equal((await page.evaluate(()=>contactEmailPickerStep(123,'Example Co','staff@example.org','read'))).ready,true);
   await page.locator('.cw-ml-row a').evaluate(e=>e.addEventListener('click',()=>{document.querySelector('.cw_contact').value='Different Display Name';document.querySelector('.cw_emailAddress').value='staff@example.org';}));
@@ -20,7 +20,7 @@ test('contact picker matches email despite a different display name and rejects 
   assert.deepEqual(siteCheck.mismatches,['site']);
   await page.locator('table').evaluate(e=>e.append(e.firstElementChild.cloneNode(true)));
   assert.equal((await page.evaluate(()=>contactEmailPickerStep(123,'Example Co','staff@example.org','read'))).ready,false);
-  await assert.rejects(page.evaluate(()=>contactEmailPickerStep(123,'Wrong Co','staff@example.org','select')),/Company changed/);
+  assert.match((await page.evaluate(()=>contactEmailPickerStep(123,'Wrong Co','staff@example.org','select'))).error,/Company changed/);
  }finally{await browser.close();}
 });
 test('due-date and classification inspection rejects stale parent fields',{skip:!chromium},async()=>{

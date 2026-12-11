@@ -5,10 +5,11 @@ export async function recordRunnerFailure(run,error,save,publish) {
  const checkpoint=run.result || {ok:false,results:[]};
  const last=checkpoint.results?.at(-1);
  run.state='stopped';
+ if(error.backgroundHealth)run.backgroundHealth=structuredClone(error.backgroundHealth);
  run.diagnostics=(run.diagnostics||[]).concat(failure).slice(-100);
  run.result={...checkpoint,ok:false,error:failure.message,failedAt:failure.time,
   helperVersion:failure.helperVersion,lastStep:run.progress?.action || last?.step || 'runner',
-  diagnostics:run.diagnostics};
+  diagnostics:run.diagnostics,backgroundHealth:run.backgroundHealth,pendingRecoveryLog:run.pendingRecoveryLog};
  // Show the actual failure before trying storage: storage can itself be the failure.
  publish(run.result);
  try {await save(run);} catch(storageError) {

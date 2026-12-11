@@ -24,3 +24,7 @@ Read README.md and docs/AGENT_PROTOCOL.md before edits or browser operation. See
 - Validated non-example JSON can add explicit school/site pairs under the configured Company. Never infer missing names or overwrite conflicts. Persist mappings only after the whole import validates.
 
 - Ticket/time workflows may transfer a mismatched existing ticket to its configured Company/Contact/Agreement/Site. Preserve the ticket ID and all time records, clear recipients, and verify after a single Save and reload before adding time. Stop on unknown prompts or unverified results. Rake must not transfer Companies.
+
+- Optional site Contact fallback is an explicit user setting keyed by exact Company and Site. Use its configured email only after a fresh completed zero-result requestor search, require one active exact match, and retain the original requestor and fallback evidence. Never use it for ambiguous results, loading failures, uncertain saves or IIQ Rake.
+
+- After a fresh completed zero-result Contact search, the supplied requestor email may be written to the ticket Email field while retaining its valid selected/default Contact. Journal the exception, keep recipients cleared, and verify unchanged Contact plus the supplied Email after one Save and reload. Ambiguous or unavailable searches do not authorize this fallback.

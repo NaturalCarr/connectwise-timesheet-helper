@@ -32,7 +32,11 @@ export async function restoreValidatedRun(id, storage, locks) {
 }
 
 export async function assertRunAvailable(id, storage) {
+  if((await storage.get('hiddenRun:'+id))['hiddenRun:'+id])throw Error('This run was removed from history. Undo deletion before resuming.');
   const key='runHistory:'+id,trash='deletedRun:'+id;
   const data=await storage.get([key,trash]);
   if(!data[key]||data[trash])throw new Error('This validated run was deleted. Open the replacement run from History.');
 }
+
+export async function hideHistoryRun(id,storage,locks,health){return locks.request(RUN_LOCK,{ifAvailable:true},async lock=>{if(!lock)throw Error('A run is active. Stop it before removing history.');const h=await health();if(!h?.ok||h.pending)throw Error('Wait for background actions to finish.');const key='runHistory:'+id;const r=(await storage.get(key))[key];if(!r||r.id!==id||r.state==='running')throw Error('Run is missing or still running.');await storage.set({['hiddenRun:'+id]:{id,deletedAt:new Date().toISOString()}});});}
+export async function restoreHistoryRun(id,storage,locks){return locks.request(RUN_LOCK,{ifAvailable:true},async lock=>{if(!lock)throw Error('A run is active.');await storage.remove('hiddenRun:'+id);});}

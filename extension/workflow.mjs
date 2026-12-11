@@ -76,9 +76,10 @@ export function combinedReports(runs) {
   });
 }
 export function renderReport(record) {if(record.verification==='planned')return renderPlannedEod(record);return renderEod(record,record.tickets.map(row=>({...row,verified:true})));}
-export async function allRuns() { const data=await chrome.storage.local.get(null);return Object.entries(data).filter(([key])=>key.startsWith('runHistory:')).map(([,value])=>value).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)); }
+export async function allRuns({includeHidden=false}={}) { const data=await chrome.storage.local.get(null);return Object.entries(data).filter(([key])=>key.startsWith('runHistory:')&&(includeHidden||!data['hiddenRun:'+key.slice(11)])).map(([,value])=>value).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)); }
 export async function saveRun(run) {
  if(chrome.storage.local.get && (await chrome.storage.local.get('deletedRun:'+run.id))['deletedRun:'+run.id])throw new Error('This validated run was deleted. Open the replacement run from History.');
+ if((await chrome.storage.local.get('hiddenRun:'+run.id))['hiddenRun:'+run.id])throw Error('Run removed from history. Undo deletion before resuming.');
  run.updatedAt=new Date().toISOString();await chrome.storage.local.set({[`runHistory:${run.id}`]:run});
 }
 export const defaultPresets=[{id:'huddle',name:'Morning huddle',workType:'Onsite Support',workRole:'Onsite Engineer',notes:'Attended the morning huddle.',billable:'B'},{id:'ops',name:'Ops check-in',workType:'Onsite Support',workRole:'Onsite Engineer',notes:'Checked in with the Ops team.',billable:'AUTO'},{id:'lunch',name:'Lunch',workType:'Payroll Wrap',workRole:'Onsite Engineer',notes:'Lunch break.',billable:'AUTO'}];

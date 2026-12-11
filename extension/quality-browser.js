@@ -9,7 +9,8 @@ function inspectTicketQuality(ticketId, ticket) {
     const state={company:one('input.cw_company').value,contact:one('input.cw_contact').value,email:one('input.cw_emailAddress').value};
     const mismatches=[];
     if(ticket.site){state.site=one('input.cw_companyViewCompanyAddress').value;if(norm(state.site)!==norm(ticket.site))mismatches.push('site');}
-    if(ticket.requestor && (norm(state.email)!==norm(ticket.requestor.email)||!state.contact.trim()))mismatches.push('requestor');
+    if(ticket.requestor && (norm(state.email)!==norm(ticket.emailOverride?.email||ticket.requestor.email)||!state.contact.trim()
+      ||ticket.emailOverride&&state.contact!==ticket.emailOverride.contact))mismatches.push('requestor');
     if(ticket.classification){
       for(const [key,selector] of Object.entries({board:'input.cw_serviceBoard',type:'input.cw_type',subtype:'input.cw_subType',item:'input.cw_item'})){
         state[key]=one(selector).value;if(norm(state[key])!==norm(ticket.classification[key]))mismatches.push(key);
@@ -26,45 +27,76 @@ function inspectTicketQuality(ticketId, ticket) {
 }
 
 function contactEmailPickerStep(ticketId, company, email, action) {
-  const visible=el=>el && el.getBoundingClientRect().width>0 && el.getBoundingClientRect().height>0;
+ let diagnostics;
+ try{
+  const visible=el=>el && el.getBoundingClientRect().width>0 && el.getBoundingClientRect().height>0 && getComputedStyle(el).visibility!=='hidden';
   const norm=value=>String(value||'').trim().toLowerCase();
   const one=selector=>{const list=[...document.querySelectorAll(selector)].filter(visible);if(list.length!==1)throw new Error('Expected one '+selector);return list[0];};
   if(document.body.innerText.match(/Service Ticket #(\d+)\s*-/)?.[1]!==String(ticketId)||norm(one('input.cw_company').value)!==norm(company))throw new Error('Contact lookup ticket/Company changed.');
+  if([...document.querySelectorAll('.cw_PsaMessageDialogContentViewImpl')].some(visible))throw Error('A confirmation dialog needs review before Contact lookup.');
+  const roots=[...document.querySelectorAll('.cw-gxt-wnd')].filter(root=>visible(root)&&[...root.querySelectorAll('.x-window-draggable')].some(header=>visible(header)&&header.textContent.trim()==='Select a Contact'));
+  diagnostics={stage:action,contactWindows:roots.length,globalEmailFields:document.querySelectorAll('#Email_Address-input').length,visibleGlobalEmailFields:[...document.querySelectorAll('#Email_Address-input')].filter(visible).length};
+  if(roots.length>1)throw Error('Multiple visible Select a Contact windows. No contact was selected.');
   if(action==='open'){
+    if(roots.length===1)return {opened:true,alreadyOpen:true,diagnostics};
     const field=one('input.cw_contact');
     const arrow=field.parentElement?.parentElement?.nextElementSibling;
     if(!visible(arrow))throw new Error('Contact selector arrow was not found.');
     arrow.click();return {opened:true};
   }
-  const emailField=one('#Email_Address-input'),companyField=one('#Company_Name-input');
-  if(norm(companyField.value.replace(/^"|"$/g,''))!==norm(company))throw new Error('Contact picker is not scoped to the ticket Company.');
+  if(!roots.length)return {valid:true,ready:false,waiting:true,diagnostics};
+  const root=roots[0];
+  const selectors=['#Email_Address-input','#Company_Name-input','#First_Name-input','#Last_Name-input','.cw-toolbar-search'];
+  const fields=Object.fromEntries(selectors.map(selector=>[selector,[...root.querySelectorAll(selector)].filter(visible)]));
+  diagnostics.fields=Object.fromEntries(Object.entries(fields).map(([selector,list])=>[selector,{visible:list.length,enabled:list.filter(el=>!el.disabled&&!el.readOnly).length}]));
+  diagnostics.contactLists=[...root.querySelectorAll('.contactpickerlist')].filter(visible).length;
+  if(diagnostics.contactLists>1||Object.values(fields).some(list=>list.length>1))throw Error('Contact picker controls are ambiguous. No contact was selected.');
+  if(diagnostics.contactLists!==1||Object.values(fields).some(list=>list.length!==1||list[0].disabled||list[0].readOnly))return {valid:true,ready:false,waiting:true,diagnostics};
+  const scoped=selector=>fields[selector][0];
+  const emailField=scoped('#Email_Address-input'),companyField=scoped('#Company_Name-input');
+  if(action==='ready')return {valid:true,ready:true,diagnostics};
   if(action==='search'){
     const set=(field,value)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));};
-    for(const id of ['#First_Name-input','#Last_Name-input'])set(one(id),'');
+    for(const id of ['#First_Name-input','#Last_Name-input'])set(scoped(id),'');
+    set(companyField,company);
     set(emailField,email);
-    one('.cw-toolbar-search').click();return {searched:true};
+    globalThis.__cwContactSearch?.observer?.disconnect();
+    const search={company:norm(company),email:norm(email),changed:false};
+    const list=root.querySelector('.contactpickerlist');
+    search.observer=new MutationObserver(records=>{if(records.some(record=>record.type==='childList'||record.type==='characterData'))search.changed=true;});
+    search.observer.observe(list,{subtree:true,childList:true,characterData:true});
+    globalThis.__cwContactSearch=search;
+    scoped('.cw-toolbar-search').click();return {searched:true,diagnostics};
   }
+  if(norm(companyField.value.replace(/^"|"$/g,''))!==norm(company))throw new Error('Contact picker is not scoped to the ticket Company.');
   if(norm(emailField.value)!==norm(email))throw new Error('Contact email search changed.');
-  const rows=[...document.querySelectorAll('tr.cw-ml-row')].filter(visible);
+  const rows=[...root.querySelectorAll('tr.cw-ml-row')].filter(visible);
   const exact=rows.filter(row=>{
     const cells=[...row.querySelectorAll('td')].map(cell=>norm(cell.innerText));
     return cells.includes(norm(email))&&cells.includes(norm(company))&&cells.includes('active');
   });
   // The list must show exactly one result; a partial or duplicate result never selects.
-  const count=document.body.innerText.match(/\b1\s*-\s*1\s+of\s+1\b/);
-  if(rows.length!==1||exact.length!==1||!count)return {ready:false,count:rows.length,exact:exact.length,empty:rows.length===0&&/No records found|No results found|\b0\s*-\s*0\s+of\s+0\b/i.test(document.body.innerText)};
+  const count=root.innerText.match(/\b1\s*-\s*1\s+of\s+1\b/);
+  const search=globalThis.__cwContactSearch;
+  const fresh=search?.company===norm(company)&&search?.email===norm(email)&&search.changed;
+  if(rows.length!==1||exact.length!==1||!count)return {ready:false,count:rows.length,exact:exact.length,empty:rows.length===0&&/No records found|No results found|\b0\s*-\s*0\s+of\s+0\b/i.test(root.innerText),fresh:!!fresh,diagnostics};
   if(action==='select'){(exact[0].querySelector('a')||exact[0]).click();return {selected:true};}
   return {ready:true};
+ }catch(error){return {valid:false,error:error.message,diagnostics};}
 }
 
 async function ensureTicketQualityInTab({tabId,ticketId,ticket}) {
+  let contactFallback;
+  const originalRequestor=ticket.requestor?{...ticket.requestor}:null;
+  let missingRequestor=false,retainedContact=false;
   await connectwiseTab(tabId);
   const found=await matchingFrame(tabId,ticketId,inspectTicketFrame),target={tabId,frameIds:[found.frameId]};
   const read=async()=>{const [frame]=await executeConnectWiseScript({target,func:inspectTicketQuality,args:[String(ticketId),ticket]});if(!frame.result?.valid)throw new Error(frame.result?.error||'Ticket quality fields unavailable.');return frame.result;};
-  let state=await read();if(state.verified)return {ok:true,verified:true,alreadySet:true};
+  let state=await read();
   const signature=JSON.stringify({ticketId,ticket});
   const [guard]=await executeConnectWiseScript({target,func:(signature)=>{const old=globalThis.__cwQualitySave;if(old)throw new Error('An earlier ticket-quality save is uncertain. Reload and recheck before Resume.');return true;},args:[signature]});
   if(!guard.result)throw new Error('Quality save guard could not be checked.');
+  if(state.verified)return {ok:true,verified:true,alreadySet:true};
   if(ticket.classification){
     const parents={};
     for(const [key,selector] of Object.entries({board:'input.cw_serviceBoard',type:'input.cw_type',subtype:'input.cw_subType',item:'input.cw_item'})){
@@ -82,20 +114,41 @@ async function ensureTicketQualityInTab({tabId,ticketId,ticket}) {
     if(current.state.status!==found.state.status)await chooseTicketOptionInTab(tabId,found.frameId,'ticket-status',found.state.status,ticketId);
   }
   if(ticket.requestor && (await read()).mismatches.includes('requestor')){
-    const step=async action=>{const [r]=await executeConnectWiseScript({target,func:contactEmailPickerStep,args:[String(ticketId),ticket.company,ticket.requestor.email,action]});return r.result;};
+    let lastPicker;
+    const pickerError=message=>Error(message+' Picker diagnostics: '+JSON.stringify(lastPicker?.diagnostics||{})+'. No Save was attempted.');
+    let lookupEmail=ticket.requestor.email;
+    const step=async action=>{const [r]=await executeConnectWiseScript({target,func:contactEmailPickerStep,args:[String(ticketId),ticket.company,lookupEmail,action]});lastPicker=r?.result;if(lastPicker?.valid===false)throw pickerError(lastPicker.error);if(!lastPicker)throw Error('Contact lookup returned no inspection result. No Save was attempted.');return lastPicker;};
     await step('open');
     let opened=false;
-    for(let i=0;i<40;i++){
-      const [r]=await executeConnectWiseScript({target,func:()=>Boolean(document.querySelector('#Email_Address-input'))});
-      if(r.result){opened=true;break;}await new Promise(resolve=>setTimeout(resolve,200));
+    for(let i=0;i<75;i++){
+      if((await step('ready')).ready){opened=true;break;}await new Promise(resolve=>setTimeout(resolve,200));
     }
-    if(!opened)throw new Error('Contact picker did not open. No Save was attempted.');
-    await step('search');let ready=false,lastContactResult;
-    for(let i=0;i<50;i++){lastContactResult=await step('read');if(lastContactResult?.ready){ready=true;break;}await new Promise(resolve=>setTimeout(resolve,200));}
-    if(!ready)throw new Error(lastContactResult?.empty?'No CW contact was found for the requestor email in this Company. You can keep the current Contact and resume from the run page.':'No unique active CW contact matched the requestor email in this Company. Review the contact picker, or explicitly keep the current Contact from the run page.');
-    await step('select');
+    if(!opened)throw pickerError('Contact picker did not become visible and editable.');
+    if(!(await step('search')).searched)throw pickerError('Contact picker changed before email search.');
+    const results=async()=>{let last;for(let i=0;i<50;i++){last=await step('read');if(last?.ready||last?.empty&&last.fresh)return last;await new Promise(resolve=>setTimeout(resolve,200));}return last;};
+    let lastContactResult=await results(),ready=!!lastContactResult?.ready;
+    const alreadyMatched=!(await read()).mismatches.includes('requestor');
+    if(alreadyMatched)await keepCurrentTicketContactInTab({tabId,ticketId,company:ticket.company,requestorEmail:ticket.requestor.email});
+    missingRequestor=!ready&&!alreadyMatched&&!!lastContactResult?.empty&&!!lastContactResult.fresh;
+    if(!ready&&!alreadyMatched&&lastContactResult?.empty&&lastContactResult.fresh&&ticket.fallbackContact){
+      const fallback=ticket.fallbackContact;
+      if(typeof fallback.email!=='string'||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fallback.email)||fallback.email.toLowerCase()===lookupEmail.toLowerCase())throw pickerError('Configured fallback Contact email is invalid or identical to the missing requestor.');
+      contactFallback={ticketId:Number(ticketId),company:ticket.company,site:ticket.site,requested:structuredClone(ticket.requestor),selected:structuredClone(fallback),reason:'confirmed_empty_email_search',status:'selection_planned'};
+      // Persist the configured exception before selecting or saving another Contact.
+      if(typeof cwActiveAction!=='undefined'&&cwActiveAction){cwActiveAction.contactFallback=contactFallback;await cwActionJournal(cwActiveAction);}
+      ticket={...ticket,requestor:structuredClone(fallback)};lookupEmail=fallback.email;
+      if(!(await step('search')).searched)throw pickerError('Fallback Contact search could not be started.');
+      lastContactResult=await results();ready=!!lastContactResult?.ready;
+    }
+    if(missingRequestor&&!ready&&lastContactResult?.empty&&lastContactResult.fresh){
+      const kept=await keepCurrentTicketContactInTab({tabId,ticketId,company:ticket.company,requestorEmail:lookupEmail});
+      retainedContact=true;
+      contactFallback={ticketId:Number(ticketId),company:ticket.company,site:ticket.site,requested:originalRequestor,selected:{name:kept.contact,email:kept.email},reason:'confirmed_empty_email_search',mode:'email_only',status:'email_write_planned'};
+    }
+    if(!ready&&!alreadyMatched&&!retainedContact)throw pickerError(lastContactResult?.waiting?'Contact picker became unavailable while reading search results.':lastContactResult?.empty?'No CW contact was found for the requestor email in this Company. You can keep the current Contact and resume from the run page.':'No unique active CW contact matched the requestor email in this Company. Review the contact picker, or explicitly keep the current Contact from the run page.');
+    if(!alreadyMatched&&!retainedContact&&!(await step('select')).selected)throw pickerError('Contact search results changed before selection.');
     let matched=false;
-    for(let i=0;i<40;i++){if(!(await read()).mismatches.includes('requestor')){matched=true;break;}await new Promise(resolve=>setTimeout(resolve,200));}
+    for(let i=0;i<40;i++){if(retainedContact||!(await read()).mismatches.includes('requestor')){matched=true;break;}await new Promise(resolve=>setTimeout(resolve,200));}
     if(!matched)throw new Error('Selected contact email was not retained. No Save was attempted.');
   }
   if(ticket.dueDate && (await read()).mismatches.includes('dueDate')){
@@ -104,6 +157,15 @@ async function ensureTicketQualityInTab({tabId,ticketId,ticket}) {
   }
   // Contact selection may populate that contact's default Site. Keep the work-record Site.
   if(ticket.site && (await read()).mismatches.includes('site'))await selectSchoolSite(tabId,found.frameId,ticket.site);
+  if(missingRequestor){
+    if(typeof originalRequestor.email!=='string'||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(originalRequestor.email))throw Error('A valid supplied requestor email is required. No Save was attempted.');
+    const current=await read(),contact=current.state?.contact;
+    if(!contact?.trim())throw Error('A valid current Contact is required before setting the requestor Email. No Save was attempted.');
+    ticket={...ticket,emailOverride:{email:originalRequestor.email,contact}};
+    contactFallback={...contactFallback,mode:retainedContact?'email_only':'site_contact_with_requestor_email',ticketEmail:originalRequestor.email,status:'email_write_planned'};
+    if(typeof cwActiveAction!=='undefined'&&cwActiveAction){cwActiveAction.contactFallback=contactFallback;await cwActionJournal(cwActiveAction);}
+    await trustedTicketText(tabId,found.frameId,'input.cw_emailAddress',originalRequestor.email,false);
+  }
   await executeConnectWiseScript({target,func:clearStatusEmailRecipients});
   for(let i=0;i<4;i++){state=await read();if(!state.verified)throw new Error('Ticket quality fields did not retain the requested values. No Save was attempted.');await new Promise(resolve=>setTimeout(resolve,250));}
   await executeConnectWiseScript({target,func:signature=>{globalThis.__cwQualitySave=signature;},args:[signature]});
@@ -116,13 +178,14 @@ async function ensureTicketQualityInTab({tabId,ticketId,ticket}) {
   if(!confirmed)throw new Error('Ticket quality Save was attempted once but not confirmed. No repeat Save was sent.');
   await reloadConnectWiseSafely(tabId);
   for(let i=0;i<80;i++){
-    try{const saved=await matchingFrame(tabId,ticketId,inspectTicketFrame);const [check]=await executeConnectWiseScript({target:{tabId,frameIds:[saved.frameId]},func:inspectTicketQuality,args:[String(ticketId),ticket]});if(check.result?.verified)return {ok:true,verified:true,saved:true};}catch{}
+    try{const saved=await matchingFrame(tabId,ticketId,inspectTicketFrame);const [check]=await executeConnectWiseScript({target:{tabId,frameIds:[saved.frameId]},func:inspectTicketQuality,args:[String(ticketId),ticket]});if(check.result?.verified)return {ok:true,verified:true,saved:true,...(contactFallback?{contactFallback:{...contactFallback,status:'saved_verified'}}:{})};}catch{}
     await new Promise(resolve=>setTimeout(resolve,250));
   }
   throw new Error('Ticket quality Save was attempted once but not verified after reload. Stop before time entry.');
 }
 
-function contactExceptionSurface(ticketId,company,email){
+function contactExceptionSurface(ticketId,company,email,options=null){
+ try{
  const visible=el=>el&&el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0;
  const norm=value=>String(value||'').trim().toLowerCase();
  const one=selector=>{const fields=[...document.querySelectorAll(selector)].filter(visible);if(fields.length!==1)throw Error('Contact recovery field is ambiguous: '+selector);return fields[0];};
@@ -133,26 +196,28 @@ function contactExceptionSurface(ticketId,company,email){
  if(!contact.trim())throw Error('The current Contact is empty. Choose a valid Contact in CW before continuing.');
  const pickers=[...document.querySelectorAll('#Email_Address-input')].filter(visible);
  if(pickers.length>1)throw Error('Multiple contact pickers are open.');
- if([...document.querySelectorAll('dialog[open],[role="dialog"],[aria-modal="true"]')].filter(visible).some(dialog=>!pickers.some(field=>dialog.contains(field))))throw Error('An unrelated dialog needs review before Contact recovery.');
- if(pickers.length&&(norm(pickers[0].value)!==norm(email)||norm(one('#Company_Name-input').value.replace(/^"|"$/g,''))!==norm(company)))throw Error('Contact picker search or Company changed.');
- return {contact,email:currentEmail,picker:pickers.length===1};
+ const picker=pickers[0]?.closest('.cw-gxt-wnd');
+ if(pickers.length&&(!picker||[...picker.querySelectorAll('.x-window-draggable')].filter(el=>visible(el)&&el.textContent.trim()==='Select a Contact').length!==1||picker.querySelectorAll('.contactpickerlist').length!==1))throw Error('The Select a Contact window could not be identified.');
+ if([...document.querySelectorAll('.cw-gxt-wnd,dialog[open],[role="dialog"],[aria-modal="true"]')].filter(visible).some(dialog=>dialog!==picker&&!dialog.contains(picker)))throw Error('An unrelated dialog needs review before Contact recovery.');
+ if(options?.action==='close'){
+  if(!picker||contact!==options.expected?.contact||currentEmail!==options.expected?.email)throw Error('Current Contact changed before closing its picker.');
+  const close=[...picker.querySelectorAll('[name="closePicker"].cw-gxt-wnd-cls')].filter(visible);
+  if(close.length!==1)throw Error('The Contact picker close button is ambiguous.');
+  close[0].click();
+ }
+ return {valid:true,contact,email:currentEmail,picker:pickers.length===1};
+ }catch(error){return {valid:false,error:error.message};}
 }
 
 async function keepCurrentTicketContactInTab({tabId,ticketId,company,requestorEmail}){
  await connectwiseTab(tabId);
  const found=await matchingFrame(tabId,ticketId,inspectTicketFrame),target={tabId,frameIds:[found.frameId]};
- const read=async()=>{const [frame]=await executeConnectWiseScript({target,func:contactExceptionSurface,args:[String(ticketId),company,requestorEmail]});if(!frame.result?.contact)throw Error('Current Contact could not be verified.');return frame.result;};
+ const read=async(options=null)=>{const [frame]=await executeConnectWiseScript({target,func:contactExceptionSurface,args:[String(ticketId),company,requestorEmail,options]});if(frame?.result?.valid===false)throw Error(frame.result.error);if(!frame?.result?.contact)throw Error('Contact inspection returned no field values. No exception was applied.');return frame.result;};
  const original=await read();
  const unchanged=value=>value.contact===original.contact&&value.email===original.email;
  if(original.picker){
   await chrome.tabs.update(tabId,{active:true});
-  const debugTarget={tabId};let attached=false,lease;
-  try{
-   lease=await attachConnectWiseDebugger(debugTarget);attached=true;
-   const before=await read();if(!unchanged(before)||!before.picker)throw Error('Contact picker changed before closing.');
-   await chrome.debugger.sendCommand(debugTarget,'Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});
-   await chrome.debugger.sendCommand(debugTarget,'Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});
-  }finally{if(attached)await chrome.debugger.detach(debugTarget).catch(()=>{});if(lease)await restoreForeignExtensionFrames(tabId,lease);}
+  await read({action:'close',expected:original});
  }
  for(let n=0;n<30;n++){const after=await read();if(!unchanged(after))throw Error('Current Contact changed. No exception was applied.');if(!after.picker)return {ok:true,verified:true,contact:after.contact,email:after.email};await new Promise(resolve=>setTimeout(resolve,200));}
  throw Error('The contact picker did not close. Close that picker in CW, then choose Keep current Contact again. No Save was attempted.');

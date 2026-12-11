@@ -1,6 +1,6 @@
 export function contactRecoveryCandidate(run){
  if(run?.state!=='stopped'||run.result?.ok)return null;
- const contactFailure=/No (?:unique active CW contact matched|CW contact was found)|Contact picker did not open|Selected contact email was not retained/i;
+ const contactFailure=/No (?:unique active CW contact matched|CW contact was found)|Contact picker did not open|Contact picker did not become visible and editable|Contact picker became unavailable while reading search results|Selected contact email was not retained/i;
  if(run.result?.error&&!contactFailure.test(run.result.error))return null;
  if(run.result?.lastStep&&run.result.lastStep!=='ensureTicketQuality')return null;
  const index=(run.result?.results?.length||0)-1,result=run.result?.results?.[index],item=run.plan?.tickets?.[index];

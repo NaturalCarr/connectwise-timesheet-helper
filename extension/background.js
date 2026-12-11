@@ -1,15 +1,18 @@
-if (typeof importScripts === 'function') importScripts('form-functions.js', 'iiq-browser.js', 'rake-backlog.js', 'quality-browser.js', 'extension-pause.js', 'blank-ticket-recovery.js');
+if (typeof importScripts === 'function') importScripts('form-functions.js', 'iiq-browser.js', 'rake-backlog.js', 'quality-browser.js', 'extension-pause.js', 'blank-ticket-recovery.js', 'action-health.js');
 
 var connectwiseActionQueue = Promise.resolve();
 var connectwisePending = 0, connectwiseCurrentAction = null;
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if(message?.action==='cancelBackgroundAction'){
+    cwCancelAction(message.actionId).then(sendResponse,error=>sendResponse({ok:false,error:error.message}));return true;
+  }
   if (message?.action === 'helperHealth') {
-    sendResponse({ok:true,pending:connectwisePending,action:connectwiseCurrentAction});
-    return false;
+    cwActionHealth().then(sendResponse,error=>sendResponse({ok:false,error:error.message}));
+    return true;
   }
   if (message?.action === 'helperBuild') {
-    sendResponse({ ok: true, version: '0.15.3', ticketSaveMethod: 'exact-element' });
+    sendResponse({ ok: true, version: '0.15.12', ticketSaveMethod: 'exact-element' });
     return false;
   }
   // Lease heartbeats must not wait behind a long ConnectWise action.
@@ -43,6 +46,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     createTicket: createTicketInTab,
     openTicket: openTicketInTab,
     ensureTicketOwner: ensureTicketOwnerInTab,
+    recoverTicketOwner: recoverTicketOwnerInTab,
     ensureTicketCompany: ensureTicketCompanyInTab,
     ensureTicketSite: ensureTicketSiteInTab,
     setTicketStatus: setTicketStatusInTab,
@@ -58,15 +62,33 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   const action = actions[message?.action];
   if (!action) return false;
   connectwisePending++;
+  const record={id:++cwActionSequence,action:message.action,ownerTabId:_sender?.tab?.id||null,ownerUrl:_sender?.tab?.url?.split(/[?#]/)[0]||null,
+    tabId:message.tabId||null,ticketId:message.ticketId||null,summary:message.ticket?.summary||null,
+    startedAt:Date.now(),phase:'queued',lastConfirmedStep:'Request received; browser action not started'};
+  cwActionRecords.set(record.id,record);
   const pending = connectwiseActionQueue.then(async () => {
     connectwiseCurrentAction = message.action;
-    try { return await action(message); }
-    finally { connectwisePending--; connectwiseCurrentAction = null; }
+    try {
+      record.phase='running';record.queuedAt=record.startedAt;record.startedAt=Date.now();record.lastConfirmedStep='Background action started; result not yet verified';
+      await cwActionJournal(record);
+      cwActiveAction=record;
+      if(typeof cwActionCheckpoint==='function')await cwActionCheckpoint(message.action==='savePreparedTime');
+      const result=await action(message);
+      record.phase='finished';record.lastConfirmedStep='Background action returned';
+      record.resultOk=result?.ok===true;
+      return record.cancelRequestedAt?{...result,cancelRequested:true}:result;
+    } catch(error){record.phase='failed';record.error=error.message;if(record.contactFallback)error.contactFallback=record.contactFallback;throw error;}
+    finally {
+      cwActiveAction=null;
+      record.finishedAt=Date.now();cwLastAction={...record};
+      try{await cwActionJournal(record);}catch(error){cwLastAction.journalError=error.message;}
+      cwActionRecords.delete(record.id);connectwisePending--;connectwiseCurrentAction = null;
+    }
   });
   connectwiseActionQueue = pending.catch(() => {});
   pending.then(sendResponse, (error) => sendResponse({ ok: false,
-    error: `[Helper 0.15.3; ${message.action}] ${error.message}`,
-    ticketId: Number.isSafeInteger(error.ticketId) ? error.ticketId : null }));
+    error: `[Helper 0.15.12; ${message.action}] ${error.message}`,
+    userStopped:!!error.userStopped,contactFallback:error.contactFallback||null,ticketId: Number.isSafeInteger(error.ticketId) ? error.ticketId : null }));
   return true;
 });
 
@@ -171,6 +193,7 @@ async function attachConnectWiseDebugger(target) {
 }
 
 async function executeConnectWiseScript(options) {
+  if(typeof cwActionCheckpoint==='function')await cwActionCheckpoint(['clickNewTicketSave','activateExactTicketSave'].includes(options.func?.name));
   try { return await chrome.scripting.executeScript(options); }
   catch (error) {
     if (!options.target?.allFrames || !foreignExtensionAccessError(error)) throw error;
@@ -1272,6 +1295,27 @@ function inspectTicketOwner(ticketId, owner) {
     owner: actual, saveConfirmed: globalThis.__cwTicketSaveObservation?.ticketId === String(ticketId) && globalThis.__cwTicketSaveObservation?.fresh === true, verified: actual?.toLowerCase() === owner.toLowerCase() };
 }
 
+function inspectOwnerRecovery(ticketId,company,requiresValidation){
+ const visible=el=>el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0;
+ const text=document.body?.innerText||'';
+ const owners=[...document.querySelectorAll('input.cw_ticketOwner')].filter(visible);
+ const companies=[...document.querySelectorAll('input.cw_company')].filter(visible);
+ const valid=new RegExp(`Service Ticket #${ticketId}(?!\\d)`).test(text)&&owners.length===1&&companies.length===1&&companies[0].value.trim().toLowerCase()===company.trim().toLowerCase();
+ const ownerRequired=/Ticket Owner is a required field/i.test(text)&&/^\(?unassigned\)?\s*~?$/i.test(owners[0]?.value.trim()||'Unassigned');
+ if(!valid||requiresValidation&&!ownerRequired)return {verified:false};
+ if([...document.querySelectorAll('[role="dialog"],.cw-gxt-wnd')].some(visible))return {verified:false};
+ return {verified:true,previousOwner:owners[0].value.trim(),ownerRequired};
+}
+async function recoverTicketOwnerInTab({tabId,ticketId,company,owner,requiresValidation}){
+ const configured=(await chrome.storage.local.get('helperSettings:ticketOwner'))['helperSettings:ticketOwner'];
+ if(!configured?.trim()||configured.trim()!==owner)throw Error('Configured Ticket Owner changed. Reopen recovery.');
+ const found=await matchingFrame(tabId,ticketId,inspectTicketFrame);
+ const [check]=await executeConnectWiseScript({target:{tabId,frameIds:[found.frameId]},func:inspectOwnerRecovery,args:[String(ticketId),company,requiresValidation]});
+ if(!check.result?.verified)throw Error('Ticket identity or missing-owner validation could not be verified. No recovery Save was attempted.');
+ const result=await ensureTicketOwnerInTab({tabId,ticketId,owner});
+ return {...result,previousOwner:check.result.previousOwner};
+}
+
 function locateTicketAction(ticketId, action) {
   const text = document.body?.innerText || '';
   if (!new RegExp(`Service Ticket #${ticketId}(?!\\d)`).test(text)) {
@@ -1595,14 +1639,20 @@ async function trustedTicketControlClick(tabId, frameId, ticketId, role, value =
     }
     if (!stable) throw new Error(`Ticket ${role} position did not settle. No click was sent.`);
     await verifyTicketClickHit(target, point, ticketId, role, value);
-    await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
-      type: 'mouseMoved', x: point.x, y: point.y, button: 'none'
-    });
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const moved = await locate();
-    if (Math.abs(point.x - moved.x) >= 0.5 || Math.abs(point.y - moved.y) >= 0.5) {
-      throw new Error(`Ticket ${role} moved after hover. No click was sent.`);
+    let moved,hoverStable=false;
+    // Re-measure a shifting New Ticket option before the first mouse press.
+    // This never retries a selection or Save that may already have happened.
+    for(let attempt=0;attempt<(role==='new-ticket-option'?12:1);attempt++){
+      await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
+        type: 'mouseMoved', x: point.x, y: point.y, button: 'none'
+      });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      moved=await locate();
+      if(Math.abs(point.x-moved.x)<0.5&&Math.abs(point.y-moved.y)<0.5){hoverStable=true;break;}
+      point=moved;
+      await verifyTicketClickHit(target,point,ticketId,role,value);
     }
+    if(!hoverStable)throw new Error(`Ticket ${role} moved after hover and did not settle. No click was sent.`);
     await verifyTicketClickHit(target, moved, ticketId, role, value);
     if (role === 'save') {
       if (value) {
@@ -1616,6 +1666,7 @@ async function trustedTicketControlClick(tabId, frameId, ticketId, role, value =
         func: armTicketSaveObservation, args: [String(ticketId)] });
       if (!armed?.result?.armed) throw new Error('Ticket Save confirmation observer could not be armed.');
     }
+    if(typeof cwActionCheckpoint==='function')await cwActionCheckpoint(role==='save');
     for (const type of ['mousePressed', 'mouseReleased']) {
       await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
         type, x: moved.x, y: moved.y, button: 'left', clickCount: 1
@@ -1643,6 +1694,7 @@ function verifyTicketStatus(ticketId, status) {
   const freshSaveMessage = observation?.ticketId === String(ticketId) && observation.fresh;
   const matches = statuses.length === 1 && new RegExp(`Service Ticket #${ticketId}(?!\\d)`).test(header);
   return { matches, status: statuses[0]?.value || null,
+    ownerRequired: matches && /Ticket Owner is a required field/i.test(document.body?.innerText||''),
     freshSaveMessage: Boolean(freshSaveMessage),
     verified: matches && normalize(statuses[0].value) === normalize(status) && savedMessage && freshSaveMessage };
 }
@@ -2540,6 +2592,7 @@ async function ensureTicketSiteInTab({tabId,ticketId,site,company}) {
  await trustedTicketSave(tabId,found.frameId,ticketId);
  for(let n=0;n<120;n++){
   const [check]=await executeConnectWiseScript({target,func:verifyTicketStatus,args:[String(ticketId),found.state.status]});
+  if(check.result?.ownerRequired)throw Error('Ticket Owner is a required field. Site Save was rejected. Use the runner Ticket Owner recovery.');
   if(check.result?.verified){
    await reloadConnectWiseSafely(tabId);
    for(let attempt=0;attempt<120;attempt++){

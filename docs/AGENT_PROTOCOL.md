@@ -1,8 +1,60 @@
 # Agent protocol
 
+## Requestor Email without a directory Contact (0.15.12)
+
+After a fresh completed zero-result requestor search, keep the valid existing Contact or select the configured site fallback through its normal exact email match. Close only the identified Contact picker without changing its retained Contact. Set input.cw_emailAddress to the original supplied requestor email, independently of the selected Contact’s directory email. Never create a Contact, invent an address or enable notification recipients. Ambiguous matches and loading failures still stop.
+
+Journal the original requestor, selected/retained Contact, email-only mode and desired ticket Email before writing. Restore Site first, then set Email. Require the exact Contact label to remain unchanged and the original email to remain present during pre-save checks and after one Save and reload. A read-only field, changed Contact, rejected value or uncertain save stops without another Save. Preserve the original requestor in work JSON and keep IIQ Rake unchanged. This extends the configured fallback policy below; the selected Contact’s email no longer replaces the requestor’s ticket Email.
+
+## Optional site Contact fallback (0.15.11)
+
+The user can opt into siteFallbackContacts in Settings: exact company, site and email, with an optional contact display name. No client defaults ship in the shared build. Freshly validated plans snapshot the policy; saved runs use the current saved site policy when one exists. Work JSON keeps its original IIQ requestor. Never derive an email from a name or use a fuzzy match.
+
+Fallback requires a scoped email search with a fresh rendered zero-result state. Stale empty results, loading, missing controls, inactive/duplicate matches and unverified saves do not qualify. Search the fallback email within the exact Company, require one active result and recheck selection. Journal the original requestor, site policy and planned exception before selection. Retain it on failure and return saved_verified evidence only after one Save and reload. Clear recipients and restore the planned Site after Contact selection. Keep the uncertain-quality-save guard ahead of the already-matching short circuit.
+
+The runner shows the requested name and email with the last-attempt wording. Recheck requested Contact and resume changes no Contact override. If the page gains the exact requested email while a search is pending, close only its identified Contact picker, re-read the fields and continue normal verification. Keep-current Contact remains a separate explicit per-ticket choice. IIQ Rake never uses these settings.
+
+## Explicit Ticket Owner recovery (0.15.10)
+
+Offer Use my Ticket Owner and resume only for a known stopped ticket with a missing-owner lookup or required-owner validation failure and no uncertain time save. Approval applies to one ticket and uses helperSettings:ticketOwner, never the IIQ requestor or a guessed name. Recheck fresh storage under the browser-run lock and require idle background health. Journal the original owner and approval before dispatch. The recovery action verifies ticket ID, Company and, for a failed Site Save, the missing-owner validation with an unassigned owner. Unknown dialogs block it. Reuse owner assignment, send one Save, and verify after reload before resuming normal Site and time checks. Retain the original failure. Do not repeat recovery after an attempted exception; uncertain results require inspection. This does not change Contact matching or IIQ Rake.
+
+Site Save verification reports the explicit Ticket Owner required-field rejection promptly instead of waiting for the confirmation timeout. A missing owner never proves that other writes succeeded.
+
+## History cleanup and background cancellation (0.15.9)
+
+Delete from history stores a hiddenRun marker under the browser-run lock after checking fresh storage and idle background health. Retain the complete run and all evidence. Reports and totals include hidden runs; history cards do not. Undo removes the marker. Cached runners must not execute or save hidden runs. Unstarted validation deletion keeps its existing undo copy.
+
+Cancel action targets an exact live action ID outside the serial queue. Journal the cancellation request; never clear the queue, decrement pending early or repeat a write. Check cancellation before injected browser steps and before trusted clicks. Journal write protection before Save; defer cancellation through its verification and return the result with cancelRequested so the runner stops before the next action. Cancellation before Save retains drafts and a resumable userStopped result. No timeout or action age authorizes killing an uncertain write.
+
+## Expanded blank-draft defaults (0.15.8)
+
+The blank New Ticket checker recognizes known ancillary scheduling and finance fields only while their current value exactly equals the DOM defaultValue. Schedule Location/Reminder/Status must be inside .cw_ServiceTicketResourceEditorViewImpl. Team, Ticket Where and billing-mode fields use explicit class names. Unclassed numeric fields require an exact known finance row label and a zero value. Never allow arbitrary fields just because they equal defaultValue or zero. Main ticket Status and Company/default checks remain unchanged. Nonempty schedule dates, scheduled resources/meetings, Summary, notes, nonzero finance values, changed defaults and unknown controls block discard. Report all blocked field identifiers together without their values. This rule does not discard or retry uncertain saved work.
+
+## New Ticket hover and zero Hours (0.15.7)
+
+Only new-ticket-option may remeasure up to twelve hover positions before the first press. Verify the same ticket context and exact target after each movement and immediately before the single press/release. Missing targets, wrong identity, covers and persistent motion stop without a press. This is pre-click stabilization, never a retry of New, selection or Save. Other roles keep the previous one-hover behavior.
+
+An otherwise verified blank New Ticket may contain cw_hours with exactly 0 or 0.00. No nonzero, changed or unknown Hours value is discarded. Existing Company/default checks, empty work fields, cross-frame note checks and exact Ticket Don't Save handling still apply. Captured diagnostic class names alone do not establish the field's value.
+
+## Visible Contact picker readiness (0.15.6)
+
+Requestor lookup identifies one visible .cw-gxt-wnd with the exact Select a Contact header and one visible .contactpickerlist. Scope filters, Search, result rows and pagination to that window. Wait up to 15 seconds for unique visible editable Company/email/name filters and Search; never treat global email-field existence as readiness. Reuse an already-open picker without another arrow click. Confirmation prompts or ambiguous windows/controls stop. Readiness timeout reports stage and field/window counts without person or credential values; it is distinct from a verified empty result. Exact active email/Company uniqueness remains mandatory. No automatic Contact fallback or repeated Save is introduced.
+
+## Pending action inspection and reconciliation (0.15.5)
+
+Health bypasses the browser queue and reports action, ticket/summary, start time, last confirmed lifecycle step, caller presence and queued/active/possibly-stalled/caller-closed state. Thirty seconds indicates a possible stall only. Persist a minimal action journal before dispatch; retain interrupted evidence after a worker restart. Never clear a live queue, repeat a write, or reload the worker as recovery. Do not store caller URL queries or fragments.
+
+The run recovery control takes the browser-run lock and rereads saved storage. Any pending action blocks browser navigation. Once idle, use existing exact draft recovery and duplicate lookup for the stopped item; populated or unknown drafts remain protected. Existing IDs require identity verification. Multiple matches stop for a choice. Recovery never creates or saves; Resume retains normal duplicate/time/status checks. Preserve the original failure, health snapshot and recovery log in copied diagnostics. Resume-click behavior is unchanged.
+
+## Contact window recovery (0.15.4)
+
+Explicit keep-current recovery identifies one .cw-gxt-wnd with the Select a Contact header, one .contactpickerlist and one [name=closePicker].cw-gxt-wnd-cls. Verify the saved ticket/Company and nonempty current Contact before the click, then verify Contact/email unchanged and window closed. Search-filter values are not an identity gate for canceling this search; never use them to select a person. Unknown windows, confirmation prompts, changed ticket/contact or uncertain Save guards still block recovery. No Save or row selection is sent.
+
+Return structured injected-page errors and preserve their specific message. Log recovery requests, approval and failure under the browser-run lock; include contactRecoveryError in the copied result when applicable. Actual contact selection remains scoped to the exact ticket Company and a unique active email match. Search explicitly sets Company and clears stale first/last names.
+
 ## Explicit contact exceptions (0.15.3)
 
-Exact active email matching within Company remains the default. Never automatically substitute a fuzzy name or another Contact. A stopped ensureTicketQuality contact-lookup failure before Save may expose Keep current Contact and resume. Only an explicit click authorizes removal of that ticket's requestor override. Re-read fresh run storage under the browser-run lock, check background idle, verify the same saved ticket/Company and a nonempty current Contact, close only its matching email/Company contact picker with Escape, and verify Contact/email unchanged. Unknown dialogs, changed identity/search, a quality-save guard or uncertain time block the exception. No Save is sent by recovery.
+Exact active email matching within Company remains the default. Never automatically substitute a fuzzy name or another Contact. A stopped ensureTicketQuality contact-lookup failure before Save may expose Keep current Contact and resume. Only an explicit click authorizes removal of that ticket's requestor override. Re-read fresh run storage under the browser-run lock, check background idle, verify the same saved ticket/Company and a nonempty current Contact, close only its identified Select a Contact window, and verify Contact/email unchanged. Unknown dialogs, changed identity, a quality-save guard or uncertain time block the exception. No Save is sent by recovery. See the 0.15.4 correction above for search filters and the close control.
 
 Persist the original requestor, current Contact and approval time under contactExceptions before changing the plan. Preserve every other field and all evidence. Resume performs normal field/duplicate/save verification for the revised plan. Keep exceptions visible in the run UI and final result. The original JSON remains unchanged; use the saved run rather than importing it again. Rake has no contact writes or exceptions.
 

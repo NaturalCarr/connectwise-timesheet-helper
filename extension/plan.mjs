@@ -3,6 +3,7 @@ import { normalizeTicketTitle } from './ticket-title.mjs';
 import { workReportNotes } from './payroll-report.mjs';
 import { normalizeEodExtras } from './eod-extras.mjs';
 import { ticketQuality } from './ticket-quality.mjs';
+import {siteFallbackContact} from './site-contacts.mjs';
 const clean = (value) => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
 const cleanBlock = (value) => typeof value === 'string' ? value.trim() : '';
 import { eodStatuses } from './eod-model.mjs';
@@ -86,6 +87,7 @@ export function planWorkItem(item, settings) {
   if (item.titleContains !== undefined && (!titleContains || /[*?]/.test(titleContains))) throw new Error('titleContains must be nonempty literal text without search wildcards.');
   const baseSummary = issue ? (school ? `${school} - ${issue}` : issue) : titleContains || `Ticket #${existingTicketId}`;
   const quality = ticketQuality(item);
+  const fallbackContact=quality.requestor&&siteFallbackContact(settings,settings.company,site);
   const summary = titleContains && !baseSummary.toLowerCase().includes(titleContains.toLowerCase())
     ? `${baseSummary} - ${titleContains}` : baseSummary;
   const ticket = normalizeTicketTitle({
@@ -104,7 +106,8 @@ export function planWorkItem(item, settings) {
     summary,
     description: cleanBlock(item.description) || summary,
     ...(titleContains ? { titleContains } : {}),
-    ...quality
+    ...quality,
+    ...(fallbackContact?{fallbackContact}:{})
   });
   for (const [key, value] of Object.entries(ticket)) {
     if (!value) throw new Error(`Ticket ${key} is required.`);

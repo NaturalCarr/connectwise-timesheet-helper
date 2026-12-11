@@ -21,6 +21,10 @@ Each ticket item can include these optional fields:
 
 Use the IIQ requestor email, not the forwarding address. Name is for context; CW selection requires exactly one active email match within the ticket's Company. Display names may differ. Missing or duplicate matches stop for review. Changing Contact doesn't authorize email; recipients stay cleared.
 
+An optional site fallback Contact is a local setting, not a replacement requestor in the work JSON. Configure an exact Company/Site/email under Settings → Site fallback contacts. Only a fresh completed zero-result search can use it. The helper records the original requestor and fallback in the saved run. Duplicate results, loading failures and uncertain saves still stop. A stopped runner can recheck the requested Contact without approving an exception.
+
+When the requestor is absent from the CW directory, the helper can retain the current/default Contact while setting the ticket Email to the supplied requestor email. A configured site fallback Contact can still be selected, but its directory email does not replace the requestor’s ticket Email. Both the Contact and Email must retain their expected values after Save and reload. No notification is sent.
+
 Use an actual supplied due date for new-user setup, PD sessions, student testing or vendor repairs/visits. Omit it when not applicable. If a deadline is needed but unknown, ask for it. Don't substitute the work date or an invented SLA date.
 
 Classification is a complete dependent path: Board, Type, Subtype, then Item. Use exact available CW labels. Each selection and its parents are checked. Missing options stop before Save. Final fields are verified after Save and reload. Old JSON stays compatible; omitted fields don't clear existing values. These fields apply to ticket/time runs, not IIQ Rake.
