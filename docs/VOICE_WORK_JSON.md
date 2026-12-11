@@ -52,7 +52,7 @@ One `item` represents **one issue and one ticket**. Put every time entry for tha
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `recordId` | Recommended | Stable, unique ID created by the voice tool. Reuse the same ID when correcting a record; never assign it to a different issue. Helps resumption and audit. |
-| `school` | Yes | School acronym, such as `SCHE`. The planner builds the ConnectWise Summary as `SCHE - <issue>`. |
+| `school` | Yes | Site Acronym, such as `SCHE`. The planner builds the ConnectWise Summary as `SCHE - <issue>`. |
 | `issue` | Yes | Short description of one problem or task. Do not include the acronym again. |
 | `description` | Recommended | Exact text for the ticket's Initial Description. If absent, the planner uses the Summary. |
 | `existingTicketId` | Optional | Use only for a ticket ConnectWise has already assigned a number. Omit it for a new ticket; the browser runner searches first, creates if needed, then reads ConnectWise's assigned number. |
@@ -88,7 +88,7 @@ The planner calculates decimal hours from `start` and `end`. Do not include a ma
 
 1. Extract one issue per `item` and the actual time intervals under its `timeEntries`. Do not assign a school merely from the weekday schedule.
 2. Keep `recordId` values stable across corrections. Give each entry a different ID. Keep source IDs where available so a disputed entry can be traced back.
-3. Resolve uncertain names against the local 183-user service roster, but do not guess between duplicate names. An email address can disambiguate a person. Put school acronym in `school`; keep building/room/person details in `context` or factual notes.
+3. Resolve uncertain names against the local 183-user service roster, but do not guess between duplicate names. An email address can disambiguate a person. Put site acronym in `school`; keep building/room/person details in `context` or factual notes.
 4. Write `issue`, `description`, and `notes` as final text from the reported facts. If the recording lacks an issue, time, or work detail, leave the record out and flag it for correction; do not fabricate it.
 5. Do not put credentials, recordings, raw transcripts, or browser session data in this JSON. Keep source files in ignored `.local/` if retained. Avoid unnecessary student or personal details in ticket text.
 6. Set `exampleOnly` to `false` only for a real work record. The agent must still check ConnectWise for existing tickets and time entries before saving.

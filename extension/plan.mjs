@@ -58,7 +58,7 @@ export function planTimeEntry(entry, workingStatus = 'Working Issue Now') {
 
 function resolveSchoolSite(school, requestedSite, settings) {
   if (school && !/^[A-Z0-9]{2,16}$/.test(school)) {
-    throw new Error(`School acronym must be 2-16 letters or digits: ${school || '(empty)'}.`);
+    throw new Error(`Site Acronym must be 2-16 letters or digits: ${school || '(empty)'}.`);
   }
   const site = mappedSchoolSite(settings,school) || clean(settings.site);
   if (!site) throw new Error('The company-wide ConnectWise Site is missing from ticket settings.');

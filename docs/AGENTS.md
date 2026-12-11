@@ -23,7 +23,7 @@ Ask for the work date, school/site acronym if used, ticket references, actual wo
 
 Each user configures their own Ticket Owner and ticket defaults through the extension's configuration screen. Do not put another user's name, company, site, agreement, credentials, or browser data into JSON.
 
-Company, board and contact defaults come from the user configuration. Optional school acronyms resolve through user-managed mappings in Settings. Each mapping has acronym, company and site fields. Do not invent mappings or infer a school from the weekday.
+Company, board and contact defaults come from the user configuration. Optional site acronyms resolve through user-managed mappings in Settings. Each mapping has acronym, company and site fields. Do not invent mappings or infer a school from the weekday.
 
 The extension uses the visible signed-in ConnectWise browser UI. Do not use APIs, credentials, or browser-session exports to bypass that workflow. JSON generation needs no access to ConnectWise.
 
@@ -55,7 +55,7 @@ Ticket item fields:
 | Field | Meaning |
 |---|---|
 | recordId | Optional stable identifier for the work item; keep it unchanged when correcting the same item. |
-| school | Optional school acronym used as a title prefix. |
+| school | Optional site acronym used as a title prefix. |
 | issue | Useful factual title, especially when a new ticket may be needed. |
 | description | Factual initial description for a new ticket. |
 | existingTicketId | Optional real ConnectWise numeric ticket ID. |
@@ -292,7 +292,7 @@ IIQ Rake (0.10.0) reads rendered IIQ status and updates only matched CW statuses
 
 Rake reconciles existing CW tickets from IIQ; work JSON does not request a rake. It never creates work records. Pending Closure, Completed and Closed CW tickets are ignored. Use Continue after selecting valid replacement tabs; a new full scan is optional.
 
-## User-managed school acronyms (0.12.0)
+## User-managed site acronyms (0.12.0)
 
 Manage rows in Settings: acronym (2–16 letters/digits), exact CW Company, exact CW Site. Company/acronym pairs must be unique; the same acronym can belong to different companies. Settings export includes schoolMappings for model-independent CLI use. Empty or omitted mappings mean no school overrides. Removing a row stops future overrides; it does not alter saved run plans or tickets. Site correction verifies the configured Company before selecting/saving.
 

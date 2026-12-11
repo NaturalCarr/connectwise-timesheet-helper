@@ -1,5 +1,10 @@
 # Development notes and version history
 
+## 0.15.13
+
+- Renamed School Acronym labels to Site Acronym. Existing JSON, settings and saved mappings keep their original keys.
+- Shortened the README’s Use it section to feature summaries with links to instructions and FAQ farther down the same page.
+
 ## 0.15.12
 
 - Missing directory Contacts can retain the selected/default Contact while using the supplied requestor email in the ticket Email field.

@@ -1,5 +1,9 @@
 # Agent protocol
 
+## Site Acronym labels and README layout (0.15.13)
+
+Use Site Acronym in visible labels and current user guides. Retain school, schoolMappings, stored values and DOM IDs for compatibility; this is a display change, not a schema migration. Keep README feature summaries short and link to detailed instructions lower in the same document. Preserve contributor credits and put release-specific notes in CHANGELOG.md.
+
 ## Requestor Email without a directory Contact (0.15.12)
 
 After a fresh completed zero-result requestor search, keep the valid existing Contact or select the configured site fallback through its normal exact email match. Close only the identified Contact picker without changing its retained Contact. Set input.cw_emailAddress to the original supplied requestor email, independently of the selected Contact’s directory email. Never create a Contact, invent an address or enable notification recipients. Ambiguous matches and loading failures still stop.

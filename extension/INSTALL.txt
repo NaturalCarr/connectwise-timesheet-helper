@@ -1,4 +1,4 @@
-CURRENT RELEASE: 0.15.12
+CURRENT RELEASE: 0.15.13
 
 ConnectWise Timesheet Helper
 
@@ -61,5 +61,5 @@ IIQ Rake: select logged-in IIQ and CW tabs, enter your Resources search pattern,
 then Scan & preview changes. Pending Closure, Completed and Closed are ignored.
 After a stop, choose valid tabs and Continue selected changes to CW.
 
-School acronyms: add your own Company/acronym/Site rows in Settings and Save.
+Site Acronyms: add your own Company/acronym/Site rows in Settings and Save.
 No school mappings are bundled. Revalidate new work after changing mappings.
