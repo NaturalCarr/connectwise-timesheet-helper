@@ -57,7 +57,8 @@ test('ticket search can reach Service Board from Today with New menu open', asyn
     chrome, setTimeout(callback) { callback(); }
   });
   assert.equal(board.frameId, 0);
-  assert.equal(state.actions[0], 'activate-tab');
+  assert.equal(state.actions[0], 'inspectBoardFrame');
+  assert.equal(state.actions.includes('activate-tab'), false);
   assert.equal(state.actions.filter((action) => action === 'locateServiceDeskSection').length, 2);
   assert.equal(state.actions.filter((action) => action === 'locateServiceBoardMenuItem').length, 1);
 });

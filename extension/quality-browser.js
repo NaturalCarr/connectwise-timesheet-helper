@@ -216,7 +216,7 @@ async function keepCurrentTicketContactInTab({tabId,ticketId,company,requestorEm
  const original=await read();
  const unchanged=value=>value.contact===original.contact&&value.email===original.email;
  if(original.picker){
-  await chrome.tabs.update(tabId,{active:true});
+  // Input stays scoped to this tab; never activate the user's window or tab.
   await read({action:'close',expected:original});
  }
  for(let n=0;n<30;n++){const after=await read();if(!unchanged(after))throw Error('Current Contact changed. No exception was applied.');if(!after.picker)return {ok:true,verified:true,contact:after.contact,email:after.email};await new Promise(resolve=>setTimeout(resolve,200));}

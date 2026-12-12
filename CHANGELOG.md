@@ -1,5 +1,12 @@
 # Development notes and version history
 
+## 0.15.14
+
+- Keep page-scoped focus emulation active for each browser action so background menus and inputs can respond without activating work tabs or raising their windows.
+- Reuse the debugger session through input and verification, then release it on success, failure or Stop. Preserve duplicate checks and uncertain-save protections.
+- Added background input lifecycle tests and an isolated Chromium hover/click/typing fixture. Live Windows virtual-desktop confirmation remains pending.
+- Validation: 24 focused tests passed, including background input, Service Board navigation, IIQ reads, save controls and Stop. The broader suite stalled and was stopped; no full-suite pass or live ConnectWise save is claimed.
+
 ## Documentation
 
 - Renamed the public default branch to main and updated Wiki source and icon links.

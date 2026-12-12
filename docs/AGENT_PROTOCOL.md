@@ -1,5 +1,11 @@
 # Agent protocol
 
+## Background input (0.15.14)
+
+Keep one page-scoped debugger session per queued browser action. Enable Emulation.setFocusEmulationEnabled before page interaction, retain it through hover waits, dependent pickers, typing and save verification, then disable and detach in finally. Nested input helpers reuse that session; they must not detach it early. If emulation fails, stop before input and detach. Do not activate work tabs, bring windows forward or move the OS pointer. Preserve exact-target checks, write guards, cancellation boundaries and save verification. IIQ input shares this lifecycle without gaining write capabilities.
+
+Isolated Chromium coverage verifies background hover, click and text with an unrelated browsing page. This is not proof of a saved ConnectWise run or Windows virtual-desktop compatibility; obtain live user confirmation separately.
+
 ## User documentation layout
 
 Keep the repository README to a short overview, install steps, feature summaries and links. Detailed instructions belong in docs/USAGE.md, common questions in docs/FAQ.md, and documentation navigation in docs/README.md. README Read more links lead to the corresponding GitHub Wiki pages. Preserve contributor credits. The 0.15.13 layout below records the earlier same-page arrangement; this layout supersedes it.

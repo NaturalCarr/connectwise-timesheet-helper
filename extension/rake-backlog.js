@@ -75,7 +75,7 @@ async function readRakeBoardInTab({tabId,resourcesFilter,ticketId=null}) {
  if(typeof resourcesFilter!=='string'||!resourcesFilter.trim()||resourcesFilter.length>100)throw new Error('Enter the CW Resources search pattern.');
  if(ticketId!==null && (!Number.isSafeInteger(ticketId)||ticketId<=0))throw new Error('Invalid eligibility ticket ID.');
  await connectwiseTab(tabId);
- await chrome.tabs.update(tabId,{active:true});
+ // Input stays scoped to this tab; never activate the user's window or tab.
  const board=await ensureServiceBoard(tabId);
  const target={tabId,frameIds:[board.frameId]};
  await executeConnectWiseScript({target,func:searchRakeBoard,args:[resourcesFilter,ticketId]});

@@ -2,6 +2,38 @@ if (typeof importScripts === 'function') importScripts('form-functions.js', 'iiq
 
 var connectwiseActionQueue = Promise.resolve();
 var connectwisePending = 0, connectwiseCurrentAction = null;
+var cwBackgroundInputSession = null;
+
+async function beginBackgroundInput(tabId) {
+  if (!Number.isInteger(tabId)) return;
+  const target = { tabId };
+  const lease = await attachConnectWiseDebugger(target);
+  try {
+    await chrome.debugger.sendCommand(target, 'Emulation.setFocusEmulationEnabled', { enabled: true });
+    cwBackgroundInputSession = { tabId, lease };
+  } catch (error) {
+    await chrome.debugger.detach(target).catch(() => {});
+    if (lease) await restoreForeignExtensionFrames(tabId, lease);
+    throw new Error(`Background page focus could not be enabled: ${error.message}. No input was sent.`);
+  }
+}
+
+async function endBackgroundInput() {
+  const session = cwBackgroundInputSession;
+  cwBackgroundInputSession = null;
+  if (!session) return;
+  const target = { tabId: session.tabId };
+  try { await chrome.debugger.sendCommand(target, 'Emulation.setFocusEmulationEnabled', { enabled: false }); }
+  finally {
+    await chrome.debugger.detach(target).catch(() => {});
+    if (session.lease) await restoreForeignExtensionFrames(session.tabId, session.lease);
+  }
+}
+
+async function detachConnectWiseDebugger(target) {
+  if (cwBackgroundInputSession?.tabId === target.tabId) return;
+  await chrome.debugger.detach(target);
+}
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if(message?.action==='cancelBackgroundAction'){
@@ -12,7 +44,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
   if (message?.action === 'helperBuild') {
-    sendResponse({ ok: true, version: '0.15.13', ticketSaveMethod: 'exact-element' });
+    sendResponse({ ok: true, version: '0.15.14', ticketSaveMethod: 'exact-element' });
     return false;
   }
   // Lease heartbeats must not wait behind a long ConnectWise action.
@@ -73,12 +105,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       await cwActionJournal(record);
       cwActiveAction=record;
       if(typeof cwActionCheckpoint==='function')await cwActionCheckpoint(message.action==='savePreparedTime');
+      if (Number.isInteger(message.tabId) && !['inspectRunDiagnostics','pauseRunExtensions','releaseRunExtensions'].includes(message.action)) await beginBackgroundInput(message.tabId);
       const result=await action(message);
       record.phase='finished';record.lastConfirmedStep='Background action returned';
       record.resultOk=result?.ok===true;
       return record.cancelRequestedAt?{...result,cancelRequested:true}:result;
     } catch(error){record.phase='failed';record.error=error.message;if(record.contactFallback)error.contactFallback=record.contactFallback;throw error;}
     finally {
+      try { await endBackgroundInput(); } catch (error) { record.inputCleanupError = error.message; }
       cwActiveAction=null;
       record.finishedAt=Date.now();cwLastAction={...record};
       try{await cwActionJournal(record);}catch(error){cwLastAction.journalError=error.message;}
@@ -87,7 +121,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   });
   connectwiseActionQueue = pending.catch(() => {});
   pending.then(sendResponse, (error) => sendResponse({ ok: false,
-    error: `[Helper 0.15.13; ${message.action}] ${error.message}`,
+    error: `[Helper 0.15.14; ${message.action}] ${error.message}`,
     userStopped:!!error.userStopped,contactFallback:error.contactFallback||null,ticketId: Number.isSafeInteger(error.ticketId) ? error.ticketId : null }));
   return true;
 });
@@ -180,6 +214,7 @@ async function restoreForeignExtensionFrames(tabId, leaseId) {
 }
 
 async function attachConnectWiseDebugger(target) {
+  if (cwBackgroundInputSession?.tabId === target.tabId) return null;
   try { await chrome.debugger.attach(target, '1.3'); return null; }
   catch (error) {
     if (!foreignExtensionAccessError(error)) throw error;
@@ -399,7 +434,7 @@ async function browserMouse(tabId, point, hoverOnly) {
       });
     }
   } finally {
-    if (attached) await chrome.debugger.detach(target).catch(() => {});
+    if (attached) await detachConnectWiseDebugger(target).catch(() => {});
     if (foreignLease) await restoreForeignExtensionFrames(target.tabId, foreignLease);
   }
 }
@@ -421,9 +456,8 @@ async function waitForBoard(tabId, attempts) {
 }
 
 async function ensureServiceBoard(tabId) {
-  // Mouse input is delivered to the foreground tab. Activate it before reading
-  // coordinates, since ConnectWise may change its layout when the tab becomes active.
-  await chrome.tabs.update(tabId, { active: true });
+  // Debugger input and focus emulation target this page without OS activation.
+  // Input stays scoped to this tab; never activate the user's window or tab.
   let boards = await visibleBoardFrames(tabId);
   if (boards.length === 1) return boards[0];
   if (boards.length > 1) throw new Error('More than one Service Board List is visible.');
@@ -663,7 +697,7 @@ async function trustedTicketText(tabId, frameId, selector, value, verifyText = t
     }
     throw new Error(selector+' did not retain the entered text after one unsaved-draft retry. Save was not attempted.');
   } finally {
-    if (attached) await chrome.debugger.detach(target).catch(() => {});
+    if (attached) await detachConnectWiseDebugger(target).catch(() => {});
     if (foreignLease) await restoreForeignExtensionFrames(target.tabId, foreignLease);
   }
 }
@@ -746,7 +780,7 @@ async function typeTicketStatusSearch(tabId, frameId, value) {
     });
     await chrome.debugger.sendCommand(target, 'Input.insertText', { text: value });
   } finally {
-    if (attached) await chrome.debugger.detach(target).catch(() => {});
+    if (attached) await detachConnectWiseDebugger(target).catch(() => {});
     if (foreignLease) await restoreForeignExtensionFrames(target.tabId, foreignLease);
   }
 }
@@ -801,7 +835,7 @@ function verifyTicketStatusRetryContext(ticketId, displayed) {
 }
 
 async function chooseTicketOptionInTab(tabId, frameId, selector, value, ticketId = null, retryStatus = true) {
-  await chrome.tabs.update(tabId, { active: true });
+  // Input stays scoped to this tab; never activate the user's window or tab.
   const target = { tabId, frameIds: [frameId] };
   let [choice] = await executeConnectWiseScript({
     target, func: locateTicketOption, args: [selector, value]
@@ -1498,7 +1532,7 @@ async function locateTicketSaveButton(ticketId, reveal = false) {
 }
 
 async function trustedTicketSave(tabId, frameId, ticketId, expectedStatus = '') {
-  await chrome.tabs.update(tabId, { active: true });
+  // Input stays scoped to this tab; never activate the user's window or tab.
   await executeConnectWiseScript({ target: { tabId, frameIds: [frameId] },
     func: armTicketSaveObservation, args: [String(ticketId)] });
   const [result] = await executeConnectWiseScript({
@@ -1605,7 +1639,7 @@ function armTicketSaveObservation(ticketId) {
 }
 
 async function trustedTicketControlClick(tabId, frameId, ticketId, role, value = '', selector = 'ticket-status') {
-  await chrome.tabs.update(tabId, { active: true });
+  // Input stays scoped to this tab; never activate the user's window or tab.
   const target = { tabId };
   const scriptTarget = { tabId, frameIds: [frameId] };
   let attached = false;
@@ -1673,7 +1707,7 @@ async function trustedTicketControlClick(tabId, frameId, ticketId, role, value =
       });
     }
   } finally {
-    if (attached) await chrome.debugger.detach(target).catch(() => {});
+    if (attached) await detachConnectWiseDebugger(target).catch(() => {});
     if (foreignLease) await restoreForeignExtensionFrames(target.tabId, foreignLease);
   }
 }
@@ -2219,7 +2253,7 @@ function locateTimeSaveButton() {
 }
 
 async function trustedTimeSave(tabId, frameId, ticketId) {
-  await chrome.tabs.update(tabId, { active: true });
+  // Input stays scoped to this tab; never activate the user's window or tab.
   const located = await executeConnectWiseScript({
     target: { tabId, allFrames: true }, func: locateTimeSaveButton
   });
@@ -2277,7 +2311,7 @@ async function enterNotes({ tabId, frameId, ticketId, notes }) {
     if (!verification?.result?.ok) throw new Error(verification?.result?.error || 'ConnectWise did not retain the Notes text.');
     return { ok: true };
   } finally {
-    if (attached) await chrome.debugger.detach(target).catch(() => {});
+    if (attached) await detachConnectWiseDebugger(target).catch(() => {});
     if (foreignLease) await restoreForeignExtensionFrames(target.tabId, foreignLease);
   }
 }
@@ -2461,7 +2495,7 @@ async function reloadConnectWiseSafely(tabId) {
     await Promise.all([reload,navigated]);
   }catch(error){error.code='RELOAD_BLOCKED';throw error;}finally{
     clearTimeout(timer);if(listener)chrome.debugger.onEvent.removeListener(listener);
-    if(attached)await chrome.debugger.detach(target).catch(()=>{});
+    if(attached)await detachConnectWiseDebugger(target).catch(()=>{});
     if(lease)await restoreForeignExtensionFrames(tabId,lease);
   }
 }
@@ -2652,5 +2686,5 @@ async function openRakeNumberInTab({tabId,ticketId}) {
  // This is the visible ticket link exposed by CW global search, not an API endpoint.
  const target=new URL(current.origin+current.pathname.replace(/[^/]+$/,'ConnectWise.html'));
  target.searchParams.set('locale','en_US');target.searchParams.set('routeTo','ServiceFV');target.searchParams.set('srRecID',String(ticketId));
- await chrome.tabs.update(tabId,{url:target.href,active:true});
+ await chrome.tabs.update(tabId,{url:target.href});
 }

@@ -51,7 +51,7 @@ async function readIiqStatusInTab({ tabId, reference }) {
   return result?.result;
  };
  // Always use a fresh search, including when this ticket was read during preview.
- await chrome.tabs.update(tabId, { active: true });
+ // Input stays scoped to this tab; never activate the user's window or tab.
  let ready = false;
  for (let attempt = 0; attempt < 40; attempt++) {
   if ((await run(prepareIiqSearch))?.ready) { ready = true; break; }
@@ -60,12 +60,12 @@ async function readIiqStatusInTab({ tabId, reference }) {
  if (!ready) throw new Error('IIQ global search was not available. Open a signed-in ticketing page.');
  let attached = false;
  try {
-  await chrome.debugger.attach(target, '1.3'); attached = true;
+  await attachConnectWiseDebugger(target); attached = true;
   if (!(await run(prepareIiqSearch))?.ready) throw new Error('IIQ search focus was lost.');
   await chrome.debugger.sendCommand(target, 'Input.insertText', { text: reference });
   await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
- } finally { if (attached) await chrome.debugger.detach(target).catch(() => {}); }
+ } finally { if (attached) await detachConnectWiseDebugger(target).catch(() => {}); }
  let match;
  for (let attempt = 0; attempt < 120; attempt++) {
   match = await run(inspectIiqSearch, [reference]);
@@ -73,7 +73,7 @@ async function readIiqStatusInTab({ tabId, reference }) {
   await new Promise(resolve => setTimeout(resolve, 250));
  }
  if (!match?.verified) throw new Error('An exact IIQ search result was not verified. No CW update was attempted.');
- await chrome.tabs.update(tabId, { url: match.url, active: true });
+ await chrome.tabs.update(tabId, { url: match.url });
  let stable = 0, status = '', state;
  for (let attempt = 0; attempt < 120; attempt++) {
   try { state = await run(inspectIiqTicket, [reference]); } catch (error) {

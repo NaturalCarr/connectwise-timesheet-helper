@@ -12,6 +12,12 @@ Firefox isn't supported by the current build because the helper uses Chromium's 
 
 No. The extension uses the visible ConnectWise page in your signed-in browser. The CLI prepares and validates JSON; it doesn't submit records.
 
+## Can ConnectWise run on another Windows desktop?
+
+Version 0.15.14 targets the selected work tab without activating it or bringing its window forward. Keep ConnectWise in a separate browser window on your other desktop, signed in and loaded; page-scoped focus emulation supports menus and typing while you browse elsewhere. The helper releases emulated focus and its debugger session after each action, including failures and Stop.
+
+Background hover, click and typing are covered by an isolated Chromium test. A full ConnectWise run across Windows virtual desktops still needs live confirmation; suspended/discarded tabs, browser shutdown, locked sessions and OS dialogs are not covered by that test. Resume the saved run after updating rather than importing the full JSON again.
+
 ## Can I use another AI agent to prepare my timesheet?
 
 Yes. The JSON contract is model independent. Give the agent the [work JSON guide](AGENTS.md) and your actual work facts.

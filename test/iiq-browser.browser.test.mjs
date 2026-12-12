@@ -13,7 +13,7 @@ test('IIQ reader uses rendered search and ticket status without touching status 
  const browser=await chromium.launch({executablePath:'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',headless:true});
  try{const page=await browser.newPage();const requests=[];await page.route('**/*',route=>{requests.push(route.request().url());return route.fulfill({contentType:'text/html',body:route.request().url().includes(detail)?ticket:dashboard});});await page.goto('https://school.incidentiq.com/agent/dashboard');const session=await page.context().newCDPSession(page);
  const chrome={tabs:{get:async()=>({url:page.url()}),update:async(_id,options)=>{if(options.url)await page.goto(options.url);}},scripting:{executeScript:async({func,args=[]})=>[{result:await page.evaluate(({code,args})=>(0,eval)('('+code+')')(...args),{code:func.toString(),args})}]},debugger:{attach:async()=>{},detach:async()=>{},sendCommand:async(_target,method,args)=>session.send(method,args)}};
- const result=await runInNewContext(source+';readIiqStatusInTab({tabId:1,reference:"T-123"})',{chrome,setTimeout,URL});
+ const result=await runInNewContext(source+';readIiqStatusInTab({tabId:1,reference:"T-123"})',{chrome,setTimeout,URL,attachConnectWiseDebugger:target=>chrome.debugger.attach(target,"1.3"),detachConnectWiseDebugger:target=>chrome.debugger.detach(target)});
  assert.equal(result.ok,true);assert.equal(result.reference,'T-123');assert.equal(result.status,'Resolved');assert.equal(await page.evaluate(()=>window.statusClicks),0);assert.equal(requests.some(url=>/api|graphql/i.test(url)),false);
  await session.detach();
  }finally{await browser.close();}

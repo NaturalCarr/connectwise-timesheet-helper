@@ -29,8 +29,8 @@ test('Save & Return is activated with one browser-level mouse press and release'
       async detach() { calls.push('detach'); }
     }
   };
-  await runInNewContext(`${source}\ntrustedTimeSave(7, 3, 8000003)`, { chrome });
-  assert.deepEqual(calls, ['activate', 'attach', 'mouseMoved', 'mousePressed', 'mouseReleased', 'detach']);
+  await runInNewContext(`${source}\ntrustedTimeSave(7, 3, 1715256)`, { chrome });
+  assert.deepEqual(calls, ['attach', 'mouseMoved', 'mousePressed', 'mouseReleased', 'detach']);
 });
 
 test('Save & Return click position includes its nested frame offset', () => {

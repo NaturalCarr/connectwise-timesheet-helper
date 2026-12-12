@@ -1,4 +1,4 @@
-CURRENT RELEASE: 0.15.13
+CURRENT RELEASE: 0.15.14
 
 ConnectWise Timesheet Helper
 
