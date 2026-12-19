@@ -23,6 +23,11 @@ test('an attempted owner exception cannot offer another recovery save',()=>{
  const r=sample(),next=approveOwnerRecovery(r,ownerRecoveryCandidate(r),'Example Engineer');
  assert.equal(ownerRecoveryCandidate(next),null);
 });
+test('explicit quality Owner rejection offers per-ticket recovery; uncertainty alone does not',()=>{
+ const r=sample();Object.assign(r.result.results[0],{step:'ensureTicketQuality',error:'Ticket Owner is a required field. Ticket quality Save was rejected.'});
+ assert.equal(ownerRecoveryCandidate(r).requiresValidation,true);
+ r.result.results[0].error='ConnectWise warned of unsaved changes';assert.equal(ownerRecoveryCandidate(r),null);
+});
 test('background recovery rechecks configured owner and browser identity before assignment',async()=>{
  const source=readFileSync(new URL('../extension/background.js',import.meta.url),'utf8');
  for(const [configured,verified,expected] of [['Changed',true,false],['Example Engineer',false,false],['Example Engineer',true,true]]){

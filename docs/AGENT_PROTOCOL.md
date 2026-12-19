@@ -1,5 +1,15 @@
 # Agent protocol
 
+## Quality Owner prerequisite (0.15.16)
+
+After checking durable and page quality-save guards, verify the planned Ticket Owner before fresh quality edits. Never invoke Owner assignment through an uncertain quality guard. During read-only recovery, inspect exact ticket/Company and explicit required-Owner validation before reload. Report a confirmed rejection directly and retain the quality journal. The existing per-ticket Owner recovery may handle ensureTicketQuality only with explicit required-Owner evidence; it must recheck the live rejection and configured owner before the approved correction Save. Uncertain saves alone never authorize that recovery. Resume then reloads and verifies the original quality journal before time entry.
+
+## Read-only quality Save recovery (0.15.15)
+
+Journal the original work signature and exact expected quality fields, including fallback Contact and original requestor Email, in extension storage before the single Save. On an unconfirmed Save or a matching saved-run/page guard, reload with reloadConnectWiseSafely and recheck the same ticket ID, Company, Site and requested fields. Reuse the journal after reload or worker restart; never select fields or repeat Save during recovery. A mismatch, changed work signature, unknown prompt or beforeunload warning stops and retains the journal. Clear it only after the reloaded fields verify. Keep recovery separate from retries and preserve original run failures.
+
+Legacy page guards may use matching original work plus recorded Contact fallback evidence. When a legacy guard was lost, a matching saved-run uncertain quality failure still forces read-only recovery. Never infer the retained Contact from the current form. Missing legacy fallback identity stops for review. Return saved_verified fallback evidence only after reload verification.
+
 ## Background input (0.15.14)
 
 Keep one page-scoped debugger session per queued browser action. Enable Emulation.setFocusEmulationEnabled before page interaction, retain it through hover waits, dependent pickers, typing and save verification, then disable and detach in finally. Nested input helpers reuse that session; they must not detach it early. If emulation fails, stop before input and detach. Do not activate work tabs, bring windows forward or move the OS pointer. Preserve exact-target checks, write guards, cancellation boundaries and save verification. IIQ input shares this lifecycle without gaining write capabilities.

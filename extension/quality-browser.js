@@ -85,17 +85,75 @@ function contactEmailPickerStep(ticketId, company, email, action) {
  }catch(error){return {valid:false,error:error.message,diagnostics};}
 }
 
-async function ensureTicketQualityInTab({tabId,ticketId,ticket}) {
+async function qualitySaveJournal(ticketId, value) {
+  if (typeof chrome === 'undefined') return null;
+  const key = `uncertainQualitySave:${ticketId}`;
+  if (value === undefined) return (await chrome.storage.local.get(key))[key] || null;
+  if (value === null) await chrome.storage.local.remove(key);
+  else await chrome.storage.local.set({[key]:value});
+}
+
+async function recheckQualitySave(tabId, ticketId, pending, signature) {
+  if (!pending || pending.signature !== signature || Number(pending.ticketId) !== Number(ticketId) || !pending.ticket) {
+    throw Error('Uncertain ticket-quality Save does not match this work record. No reload or repeat Save was sent.');
+  }
+  // Persist before reload: a failed reload must not erase the no-repeat-write guard.
+  await qualitySaveJournal(ticketId, pending);
+  if(typeof inspectOwnerRecovery==='function'){
+    const current=await matchingFrame(tabId,ticketId,inspectTicketFrame);
+    const [validation]=await executeConnectWiseScript({target:{tabId,frameIds:[current.frameId]},func:inspectOwnerRecovery,args:[String(ticketId),pending.ticket.company,true]});
+    if(validation?.result?.verified&&validation.result.ownerRequired)throw Error('Ticket Owner is a required field. Ticket quality Save was rejected. Use the runner Ticket Owner recovery; no reload or repeat Save was sent.');
+  }
+  await reloadConnectWiseSafely(tabId);
+  let lastError = 'Saved fields are unavailable.';
+  for (let i=0;i<80;i++) {
+    try {
+      const saved=await matchingFrame(tabId,ticketId,inspectTicketFrame);
+      const [check]=await executeConnectWiseScript({target:{tabId,frameIds:[saved.frameId]},func:inspectTicketQuality,args:[String(ticketId),pending.ticket]});
+      if(check?.result?.verified){
+        await executeConnectWiseScript({target:{tabId,frameIds:[saved.frameId]},func:()=>{delete globalThis.__cwQualitySave;}});
+        await qualitySaveJournal(ticketId,null);
+        return {ok:true,verified:true,saved:true,recoveredAfterReload:true,...(pending.contactFallback?{contactFallback:{...pending.contactFallback,status:'saved_verified'}}:{})};
+      }
+      lastError=check?.result?.error || 'Saved fields do not match: '+(check?.result?.mismatches||[]).join(', ');
+    } catch(error) { lastError=error.message; }
+    await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  throw Error('Ticket quality Save remains unverified after a read-only reload. '+lastError+' No repeat Save was sent.');
+}
+
+async function ensureTicketQualityInTab({tabId,ticketId,ticket,previousFallback,qualitySaveUncertain=false}) {
   let contactFallback;
   const originalRequestor=ticket.requestor?{...ticket.requestor}:null;
   let missingRequestor=false,retainedContact=false;
   await connectwiseTab(tabId);
-  const found=await matchingFrame(tabId,ticketId,inspectTicketFrame),target={tabId,frameIds:[found.frameId]};
+  let found=await matchingFrame(tabId,ticketId,inspectTicketFrame),target={tabId,frameIds:[found.frameId]};
   const read=async()=>{const [frame]=await executeConnectWiseScript({target,func:inspectTicketQuality,args:[String(ticketId),ticket]});if(!frame.result?.valid)throw new Error(frame.result?.error||'Ticket quality fields unavailable.');return frame.result;};
   let state=await read();
   const signature=JSON.stringify({ticketId,ticket});
-  const [guard]=await executeConnectWiseScript({target,func:(signature)=>{const old=globalThis.__cwQualitySave;if(old)throw new Error('An earlier ticket-quality save is uncertain. Reload and recheck before Resume.');return true;},args:[signature]});
+  const [guard]=await executeConnectWiseScript({target,func:()=>({pending:globalThis.__cwQualitySave||null})});
   if(!guard.result)throw new Error('Quality save guard could not be checked.');
+  let pending=await qualitySaveJournal(ticketId) || guard.result.pending || (qualitySaveUncertain?signature:null);
+  if (typeof pending === 'string') {
+    // Older builds kept only the original work signature in the page.
+    let legacy;try{legacy=JSON.parse(pending);}catch{}
+    if(pending!==signature || Number(legacy?.ticketId)!==Number(ticketId))throw Error('Unrecognized earlier ticket-quality Save guard. No repeat Save was sent.');
+    let expected=ticket;
+    if(previousFallback){
+      const contact=previousFallback.retainedContact || (previousFallback.mode==='email_only'?previousFallback.selected?.name:null);
+      if(Number(previousFallback.ticketId)!==Number(ticketId)||previousFallback.company!==ticket.company||previousFallback.site!==ticket.site||previousFallback.requested?.email!==ticket.requestor?.email||previousFallback.reason!=='confirmed_empty_email_search'||!contact||previousFallback.ticketEmail!==ticket.requestor.email)throw Error('Earlier Contact fallback evidence does not match this ticket. No repeat Save was sent.');
+      expected={...ticket,emailOverride:{contact,email:previousFallback.ticketEmail}};
+    }
+    pending={signature,ticketId:Number(ticketId),ticket:expected,contactFallback:previousFallback||null};
+  }
+  if(pending)return recheckQualitySave(tabId,ticketId,pending,signature);
+  // Owner assignment may itself Save. Run it only before quality edits and never
+  // through an uncertain quality guard, which must remain read-only.
+  if(ticket.owner&&typeof ensureTicketOwnerInTab==='function'){
+    const owner=await ensureTicketOwnerInTab({tabId,ticketId,owner:ticket.owner});
+    if(!owner?.verified)throw Error('Ticket Owner was not verified before quality edits. No quality Save was attempted.');
+    found=await matchingFrame(tabId,ticketId,inspectTicketFrame);target={tabId,frameIds:[found.frameId]};state=await read();
+  }
   if(state.verified)return {ok:true,verified:true,alreadySet:true};
   if(ticket.classification){
     const parents={};
@@ -162,26 +220,22 @@ async function ensureTicketQualityInTab({tabId,ticketId,ticket}) {
     const current=await read(),contact=current.state?.contact;
     if(!contact?.trim())throw Error('A valid current Contact is required before setting the requestor Email. No Save was attempted.');
     ticket={...ticket,emailOverride:{email:originalRequestor.email,contact}};
-    contactFallback={...contactFallback,mode:retainedContact?'email_only':'site_contact_with_requestor_email',ticketEmail:originalRequestor.email,status:'email_write_planned'};
+    contactFallback={...contactFallback,mode:retainedContact?'email_only':'site_contact_with_requestor_email',retainedContact:contact,ticketEmail:originalRequestor.email,status:'email_write_planned'};
     if(typeof cwActiveAction!=='undefined'&&cwActiveAction){cwActiveAction.contactFallback=contactFallback;await cwActionJournal(cwActiveAction);}
     await trustedTicketText(tabId,found.frameId,'input.cw_emailAddress',originalRequestor.email,false);
   }
   await executeConnectWiseScript({target,func:clearStatusEmailRecipients});
   for(let i=0;i<4;i++){state=await read();if(!state.verified)throw new Error('Ticket quality fields did not retain the requested values. No Save was attempted.');await new Promise(resolve=>setTimeout(resolve,250));}
-  await executeConnectWiseScript({target,func:signature=>{globalThis.__cwQualitySave=signature;},args:[signature]});
+  const saveGuard={signature,ticketId:Number(ticketId),ticket,contactFallback:contactFallback||null};
+  await qualitySaveJournal(ticketId,saveGuard);
+  await executeConnectWiseScript({target,func:guard=>{globalThis.__cwQualitySave=guard;},args:[saveGuard]});
   await trustedTicketSave(tabId,found.frameId,ticketId);
   let confirmed=false;
   for(let i=0;i<120;i++){
     const [check]=await executeConnectWiseScript({target,func:verifyTicketStatus,args:[String(ticketId),found.state.status]});
     if(check.result?.verified){confirmed=true;break;}await new Promise(resolve=>setTimeout(resolve,250));
   }
-  if(!confirmed)throw new Error('Ticket quality Save was attempted once but not confirmed. No repeat Save was sent.');
-  await reloadConnectWiseSafely(tabId);
-  for(let i=0;i<80;i++){
-    try{const saved=await matchingFrame(tabId,ticketId,inspectTicketFrame);const [check]=await executeConnectWiseScript({target:{tabId,frameIds:[saved.frameId]},func:inspectTicketQuality,args:[String(ticketId),ticket]});if(check.result?.verified)return {ok:true,verified:true,saved:true,...(contactFallback?{contactFallback:{...contactFallback,status:'saved_verified'}}:{})};}catch{}
-    await new Promise(resolve=>setTimeout(resolve,250));
-  }
-  throw new Error('Ticket quality Save was attempted once but not verified after reload. Stop before time entry.');
+  return recheckQualitySave(tabId,ticketId,saveGuard,signature);
 }
 
 function contactExceptionSurface(ticketId,company,email,options=null){

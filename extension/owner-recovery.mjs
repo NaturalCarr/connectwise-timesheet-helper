@@ -5,7 +5,7 @@ export function ownerRecoveryCandidate(run){
  if(run.ownerExceptions?.some(e=>e.ticketId===result.ticketId))return null;
  const error=result.error||run.result.error||'';
  const ownerLookup=result.step==='ensureTicketOwner'&&/choice was not located|No ticket Save or time entry was attempted|Ticket owner is required/i.test(error);
- const ownerValidation=['ensureTicketSite','ensureTicketCompany','ensureTicketOwner'].includes(result.step)&&/Ticket Owner is a required field|Site Save was attempted once but not confirmed/i.test(error);
+ const ownerValidation=['ensureTicketSite','ensureTicketCompany','ensureTicketOwner','ensureTicketQuality'].includes(result.step)&&/Ticket Owner is a required field|Site Save was attempted once but not confirmed/i.test(error);
  if(!ownerLookup&&!ownerValidation)return null;
  return {index,ticketId:result.ticketId,company:item.ticket.company,requestedOwner:item.ticket.owner||'',requiresValidation:!ownerLookup};
 }

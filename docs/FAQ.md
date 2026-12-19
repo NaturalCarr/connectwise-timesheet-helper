@@ -26,6 +26,12 @@ Yes. The JSON contract is model independent. Give the agent the [work JSON guide
 
 Resume the saved run instead. It retains confirmed work and checks saved records before continuing. Importing the full JSON again loses that run's checkpoints.
 
+## What happens when a ticket-quality Save is uncertain?
+
+Version 0.15.15 reloads and checks the saved ticket fields without repeating Save. If Contact, Email or another requested field does not match, the run stops and keeps the uncertainty evidence. An unsaved-changes warning cancels the reload to preserve the form. Resume the saved run after updating; do not reimport the full JSON.
+
+Version 0.15.16 checks Ticket Owner before fresh quality edits. If ConnectWise explicitly rejected an earlier Save because Owner is required, the runner offers **Use my Ticket Owner and resume** for that ticket. It rechecks the rejection, saves the approved Owner correction once and verifies it; Resume then checks the quality fields. A timeout or an unsaved-changes warning alone does not authorize another Save.
+
 ## What if I closed the ConnectWise tab?
 
 Open a replacement, select it in the runner's **ConnectWise tab** picker, and Resume the same run. See [History and Resume](USAGE.md#history-and-resume).

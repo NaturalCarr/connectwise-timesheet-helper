@@ -229,13 +229,21 @@ async function execute(){
   tabId=await mainWorkspaceTab(chosen,message=>status.textContent=message);
   run.browserTabId=tabId;params.set('tabId',String(tabId));await refreshTabs(tabId);
   run.state='running';await saveRun(run);
+  const qualityRecoveryHistory=structuredClone([run.result,run.evidence,run.pendingOriginalFailure].filter(Boolean));
   const driver = {
     async ensureTicketQuality(ticketId, ticket) {
       const settings=await configuredDefaults({});
       const fallback=Object.hasOwn(settings,'siteFallbackContacts')?siteFallbackContact(settings,ticket.company,ticket.site):ticket.fallbackContact;
       const effective={...ticket};delete effective.fallbackContact;
       if(fallback)effective.fallbackContact=fallback;
-      return (await send('ensureTicketQuality', tabId, {ticketId,ticket:effective})).verified;
+      const previousFallback=(run.contactFallbacks||[]).filter(f=>Number(f.ticketId)===Number(ticketId)).at(-1);
+      let qualitySaveUncertain=false;
+      for(const root of qualityRecoveryHistory){let prior=root;
+        for(let depth=0;prior&&depth<6;depth++,prior=prior.originalFailure){
+          if((prior.results||[]).some(r=>Number(r.ticketId)===Number(ticketId)&&r.step==='ensureTicketQuality'&&/Save was attempted once|Save remains unverified|Quality save guard could not|earlier.*quality.*uncertain/i.test(r.error||'')))qualitySaveUncertain=true;
+        }
+      }
+      return (await send('ensureTicketQuality', tabId, {ticketId,ticket:effective,previousFallback,qualitySaveUncertain})).verified;
     },
     async recoverResumeDraft(ticketId, entries, creationTicket) {
       return send('recoverResumeDraft', tabId, { ticketId, entries, creationTicket });

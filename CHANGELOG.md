@@ -1,5 +1,18 @@
 # Development notes and version history
 
+## 0.15.16
+
+- Verify Ticket Owner before fresh Contact, Email, due-date or classification edits.
+- Detect a confirmed required-Owner rejection before attempting uncertain-save reload. Keep the quality journal and offer the existing per-ticket Owner recovery for that specific validation failure.
+- Uncertain saves alone cannot authorize another Save. Added tests for Owner prerequisites, rejected quality saves and recovery eligibility.
+- Validation: 48 focused tests passed, including quality reload, Owner recovery and unsaved-change handling. Live ConnectWise recovery still needs confirmation.
+
+## 0.15.15
+
+- Reload and recheck an uncertain ticket-quality Save without sending another Save. Persist expected fields before the write so reloads and worker restarts retain the guard.
+- Verify the retained fallback Contact and original requestor Email, along with ticket identity and other requested fields. Mismatches and unsaved-changes prompts stop with evidence intact.
+- Support matching legacy page guards and saved-run failures. Tested first-save confirmation timeout, resume, lost page guards, mismatches, changed plans and blocked reloads. Live ConnectWise recovery remains to be confirmed.
+
 ## 0.15.14
 
 - Keep page-scoped focus emulation active for each browser action so background menus and inputs can respond without activating work tabs or raising their windows.
