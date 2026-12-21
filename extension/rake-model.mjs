@@ -72,7 +72,35 @@ export function validateRakeInput(input) {
  });
  return { schemaVersion: '1.0', direction: rakeDirection, exampleOnly: input.exampleOnly === true, ...(input.resourcesFilter?{resourcesFilter:input.resourcesFilter.trim()}:{}), tickets };
 }
-export async function previewRake(input, driver, onProgress = () => {}, cancelled = () => false) {
+// Dates come from the displayed IIQ timeline. Sort by wall time and preserve
+// the displayed order of replies that share a minute.
+export function historyBlocks(source){
+ if(source.historyError)throw Error(source.historyError);
+ if(!Array.isArray(source.messages))throw Error('IIQ history is unavailable. Reload the helper and scan again.');
+ const records=source.messages.map(({author,timestamp,body})=>{
+  const match=/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4}) (\d{1,2}):(\d{2})\s*([AP]M)$/i.exec(timestamp);
+  if(!author?.trim()||!body?.trim()||!match)throw Error('Incomplete IIQ history. Check the author, time and message.');
+  const [,month,day,year,hour,minute,period]=match;
+  const time=Date.UTC(year.length===2?2000+Number(year):Number(year),month-1,day,hour%12+(/pm/i.test(period)?12:0),minute);
+  return {time,block:author.trim()+' · '+timestamp+'\n'+body.trim()};
+ });
+ return records.sort((a,b)=>b.time-a.time).map(r=>r.block);
+}
+export function historyNote(reference,blocks){
+ if(!blocks.length)return '';
+ return 'Latest update · '+blocks[0]+'\n\nIIQ Ticket History · '+reference+'\n\n'+(blocks.slice(1).join('\n\n')||'No earlier new messages.');
+}
+async function unposted(driver,row,blocks){
+ const check=await driver.readHistory(row.ticketId,row.reference,blocks);
+ if(!check?.verified||!Array.isArray(check.present)||check.present.length!==blocks.length||check.present.some(b=>typeof b!=='boolean'))
+  throw Error('CW Internal notes could not be checked for duplicates.');
+ return blocks.filter((_,i)=>!check.present[i]);
+}
+export function rakeState(row){
+ if(!row.targetStatus)return 'review';
+ return normalize(row.cwStatus)!==normalize(row.targetStatus)||row.includeNote?'change':'unchanged';
+}
+export async function previewRake(input, driver, onProgress = () => {}, cancelled = () => false, {includeHistory=false}={}) {
  const plan = validateRakeInput(input);
  if (plan.exampleOnly) throw new Error('Example rake records cannot be scanned against live tickets.');
  const rows = [];
@@ -96,12 +124,19 @@ export async function previewRake(input, driver, onProgress = () => {}, cancelle
    if (current.ticketId !== row.ticketId || iiqReferences(current.summary).length !== 1 || !iiqReferences(current.summary).includes(ticket.reference) || !current.status) throw new Error('CW reference/status was not verified.');
    Object.assign(row,{summary:current.summary,cwStatus:current.status});
    if(isClosedCwStatus(current.status)){row.state='skipped';row.reason='CW ticket is pending closure, completed or closed';await onProgress(rows);continue;}
-   const source = await driver.readIiq(ticket.reference);
+   const source = await driver.readIiq(ticket.reference,includeHistory);
    if (source.reference !== ticket.reference || !source.status) throw new Error('IIQ identity/status was not verified.');
    Object.assign(row, { iiqStatus: source.status, iiqUrl: source.url, observedAt: source.observedAt });
    const mapping = mapIiqStatus(source.status);
    Object.assign(row, { summary: current.summary, cwStatus: current.status, targetStatus: mapping.status, reason: mapping.reason });
-   row.state = mapping.status ? (normalize(current.status) === normalize(mapping.status) ? 'unchanged' : 'change') : 'review';
+   if(includeHistory){
+    row.historyBlocks=historyBlocks(source);
+    const pending=row.historyBlocks.length?await unposted(driver,row,row.historyBlocks):[];
+    row.note=historyNote(row.reference,pending);
+    row.messageCount=pending.length;
+    row.includeNote=Boolean(row.note);
+   }
+   row.state = rakeState(row);
    row.selected = row.state === 'change';
   } catch (error) { row.state = 'blocked'; row.error = error.message; }
   await onProgress(rows);
@@ -126,7 +161,7 @@ export async function applyRake(preview, driver, onProgress = () => {}, cancelle
   results.push(result);
   try {
    if(preview.resourcesFilter){const eligibility=await driver.checkEligible(row.ticketId,preview.resourcesFilter);if(!eligibility.eligible){result.state='skipped';result.reason=eligibility.reason;await onProgress(results);continue;}}
-   const source = await driver.readIiq(row.reference);
+   const source = await driver.readIiq(row.reference,!!row.includeNote);
    if (source.reference !== row.reference || new URL(source.url).origin !== new URL(row.iiqUrl).origin || normalize(source.status) !== normalize(row.iiqStatus)) throw new Error('IIQ status changed since preview. Scan again.');
    if (row.matchMethod !== 'recorded-id') {
     const ids = await driver.resolveCw(row.reference);
@@ -135,9 +170,36 @@ export async function applyRake(preview, driver, onProgress = () => {}, cancelle
    const current = await driver.readCw(row.ticketId);
    if (current.ticketId !== row.ticketId || iiqReferences(current.summary).length !== 1 || !iiqReferences(current.summary).includes(row.reference)) throw new Error('CW identity/reference changed.');
    if (isClosedCwStatus(current.status)){result.state='skipped';result.reason='CW ticket is pending closure, completed or closed';await onProgress(results);continue;}
-   if (normalize(current.status) === normalize(row.targetStatus)) result.state = 'already_matched';
+   if(row.includeNote){
+    if(!preview.resourcesFilter||!row.note||source.url!==row.iiqUrl||JSON.stringify(historyBlocks(source))!==JSON.stringify(row.historyBlocks))
+     throw Error('IIQ history or ticket changed since preview. Scan again.');
+    if(normalize(current.status)!==normalize(row.cwStatus)&&normalize(current.status)!==normalize(row.targetStatus))
+     throw Error('CW status changed since preview. Scan again.');
+    const pending=await unposted(driver,row,row.historyBlocks);
+    if(pending.length){
+     if(historyNote(row.reference,pending)!==row.note)throw Error('CW history changed since preview. Scan again.');
+     const eligibility=await driver.checkEligible(row.ticketId,preview.resourcesFilter);
+     if(!eligibility.eligible){result.state='skipped';result.reason=eligibility.reason;await onProgress(results);continue;}
+     const receipt=await driver.addInternalNote(row.ticketId,row.reference,current.status,row.note);
+     if(receipt?.verified!==true||receipt.ticketId!==row.ticketId)throw Error('CW Internal note Save is unverified. Check the ticket before continuing.');
+     result.noteState='saved_verified';
+     result.messageCount=pending.length;
+     await onProgress(results);
+    }else result.noteState='already_matched';
+   }
+   if (normalize(current.status) === normalize(row.targetStatus)) result.state = result.noteState==='saved_verified'?'saved_verified':'already_matched';
    else {
     if (normalize(current.status) !== normalize(row.cwStatus)) throw new Error('CW status changed since preview. Scan again.');
+    if(row.includeNote){
+     const eligible=await driver.checkEligible(row.ticketId,preview.resourcesFilter);
+     if(!eligible.eligible){result.state='skipped';result.reason=eligible.reason;await onProgress(results);continue;}
+     const fresh=await driver.readIiq(row.reference,true);
+     if(fresh.reference!==row.reference||fresh.url!==row.iiqUrl||normalize(fresh.status)!==normalize(row.iiqStatus)||JSON.stringify(historyBlocks(fresh))!==JSON.stringify(row.historyBlocks))
+      throw Error('IIQ changed after the history check. Scan again before setting status.');
+     const cw=await driver.readCw(row.ticketId);
+     if(cw.ticketId!==row.ticketId||cw.summary!==current.summary||normalize(cw.status)!==normalize(current.status)||isClosedCwStatus(cw.status))
+      throw Error('CW ticket changed after the history check. Scan again.');
+    }
     const saved = await driver.setCwStatus(row.ticketId, row.targetStatus);
     if (!saved?.saved || normalize(saved.status) !== normalize(row.targetStatus)) throw new Error('CW save was not verified.');
     result.state = 'saved_verified';

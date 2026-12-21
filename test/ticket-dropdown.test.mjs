@@ -184,7 +184,7 @@ test('ticket Save rejects a covered click point before sending a mouse press', a
   };
   await assert.rejects(runInNewContext(`${source}\nreloadConnectWiseSafely=async tabId=>chrome.tabs.reload(tabId);\ntrustedTicketControlClick(7, 3, 8000001, 'save')`,
     { chrome, setTimeout(callback) { callback(); } }), /No click was sent/);
-  assert.deepEqual(calls, ['activate', 'attach', 'detach']);
+  assert.deepEqual(calls, ['attach', 'detach']);
 });
 
 test('ticket Save click point includes its nested frame offset', async () => {

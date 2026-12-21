@@ -45,5 +45,38 @@ test('rake workspace previews without saving and applies only selected changes',
  const writes=await page.evaluate(()=>window.writes);assert.equal(writes.length,1);assert.equal(writes[0].ticketId,456);assert.equal(writes[0].status,'Completed');assert.equal(writes[0].forceSave,true);
  await page.reload();await page.waitForFunction(()=>document.querySelectorAll('.rake-row').length===2);assert.equal(await page.locator('.unchanged').count(),1);assert.deepEqual(errors,[]);
  await page.setViewportSize({width:390,height:850});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));await page.screenshot({path:'.local/rake-mobile.png',fullPage:true});
+ await page.evaluate(()=>{
+  const send=chrome.runtime.sendMessage;
+  chrome.runtime.sendMessage=async msg=>{
+   if(msg.action==='readRakeHistory')return {ok:true,verified:true,present:msg.blocks.map(()=>false)};
+   if(msg.action==='saveRakeHistory'){window.writes.push(msg);return {ok:true,ticketId:msg.ticketId,verified:true};}
+   const result=await send(msg);
+   if(msg.action==='readIiqStatus'&&msg.includeHistory)result.messages=msg.reference!=='T-123'?[]:[
+    {author:'Jordan Smith',timestamp:'12/15/26 2:30 PM',body:'Confirmed the projector is working again.'},
+    {author:'Casey Allen',timestamp:'12/15/26 1:45 PM',body:'Replaced the damaged HDMI cable and tested screen mirroring.'},
+    {author:'Jordan Smith',timestamp:'12/15/26 9:10 AM',body:'The projector is showing a blank screen.'}
+   ];
+   return result;
+  };
+ });
+ await page.locator('#include-history').check();
+ await page.locator('#scan').click();
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Scan finished'));
+ const card=page.locator('.rake-row').filter({hasText:'T-123'});
+ await card.locator('summary').click();
+ assert.match(await card.locator('.history-preview').innerText(),/^Latest update · Jordan Smith[\s\S]*IIQ Ticket History · T-123[\s\S]*Casey Allen/);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+ await page.setViewportSize({width:1180,height:950});
+ await card.screenshot({path:'.local/rake-history-preview.png'});
+ await page.locator('#copy-top').click();
+ assert.doesNotMatch(await page.evaluate(()=>window.copiedDiagnostics),/Jordan Smith|Casey Allen|damaged HDMI/);
+ await card.locator('.history-option input').uncheck();
+ await card.locator('.states select').selectOption('Working Issue Now');
+ assert.equal(await page.locator('#apply').isEnabled(),false);
+ await card.locator('.history-option input').check();
+ await page.locator('#apply').click();
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Selected CW changes checked'));
+ assert.deepEqual(await page.evaluate(()=>window.writes.map(m=>m.action)),['saveRakeHistory']);
+ assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

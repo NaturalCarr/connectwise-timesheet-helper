@@ -12,13 +12,23 @@ export async function executePlan(plan, driver, options = {}) {
     if (typeof driver[method] !== 'function') throw new Error(`Browser driver lacks ${method}.`);
   }
   const results = [];
-  for (const [ticketIndex, item] of plan.tickets.entries()) {
-    if(!options.previous?.results?.[ticketIndex]?.ticketId)item.ticket=normalizeTicketTitle(item.ticket);
+  // Keep results indexed by the original plan, even when a lookup moves to the end.
+  const order = plan.tickets.map((_,i)=>i);
+  let retryIndex;
+  for (const [position,ticketIndex] of order.entries()) {
+    const item=plan.tickets[ticketIndex];
+    const previous = options.previous?.results?.[ticketIndex];
+    if(position<plan.tickets.length && previous?.status==='deferred' && !previous.ticketId && !previous.entries?.length){
+      results[ticketIndex]=structuredClone(previous);
+      order.push(ticketIndex);
+      continue;
+    }
+    if(!previous?.ticketId)item.ticket=normalizeTicketTitle(item.ticket);
     const result = { recordId: item.recordId || null, summary: item.ticket.summary,
       ticketId: null, status: 'pending', entries: [] };
-    results.push(result);
-    const previous = options.previous?.results?.[ticketIndex];
-    const checkpoint = async () => { if(options.onCheckpoint) await options.onCheckpoint({ok:false,results:structuredClone(results)}); };
+    results[ticketIndex]=result;
+    if (item.completionRef && previous?.completionAttempted) result.completionAttempted = true;
+    const checkpoint = async () => { if(options.onCheckpoint) await options.onCheckpoint({ok:false,activeIndex:ticketIndex,results:structuredClone(results)}); };
     const finished = previous && ['completed_verified','status_changed_verified'].includes(previous.status)
       && Number.isSafeInteger(previous.ticketId) && previous.ticketId>0
       && (!item.existingTicketId || item.existingTicketId===previous.ticketId)
@@ -30,19 +40,25 @@ export async function executePlan(plan, driver, options = {}) {
           && (!saved.sourceSignature || saved.sourceSignature===JSON.stringify(entry));
       });
     if(finished){Object.assign(result,structuredClone(previous),{resumeSkipped:true});delete result.error;await checkpoint();if(options.onProgress)await options.onProgress({ticketIndex,action:'skip-confirmed-ticket',state:'finished'});continue;}
-    let entryIndex = null;
+    let entryIndex = null, lookupFailure;
     const call = async (method,...args) => {
       // A time draft/save/verification is one unit. Stop before opening the next
       // entry or starting another ticket action, never halfway through a save.
-      const checkStop=()=>{if(options.shouldStop?.() && ['recoverResumeDraft','findTickets','createTicket','openTicket','ensureTicketCompany','ensureTicketSite','ensureTicketQuality','ensureTicketOwner','setTicketStatus','findTimeEntries','openNewTimeEntry'].includes(method)){
+      const checkStop=()=>{if(options.shouldStop?.() && ['recoverResumeDraft','findTickets','createTicket','openTicket','completeExisting','ensureTicketCompany','ensureTicketSite','ensureTicketQuality','ensureTicketOwner','setTicketStatus','findTimeEntries','openNewTimeEntry'].includes(method)){
         const error=new Error('Stopped by user. Resume rechecks saved progress.');error.userStopped=true;throw error;
       }};
       checkStop();
       result.step=method; result.entryIndex=entryIndex;
       if(options.onProgress) await options.onProgress({ticketIndex,entryIndex,action:method,state:'running'});
+      if(method==='completeExisting') result.completionAttempted=true;
       await checkpoint();
       checkStop();
-      const value=await driver[method](...args);
+      let value;
+      try { value=await driver[method](...args); }
+      catch(error){
+        if(method==='findTickets' && !item.existingTicketId && (!previous || previous.status==='deferred')) lookupFailure=error;
+        throw error;
+      }
       if(method==='createTicket' && Number.isSafeInteger(value)) result.ticketId=value;
       if(method==='openTicket' && value===true) result.ticketId=args[0];
       await checkpoint();
@@ -50,7 +66,19 @@ export async function executePlan(plan, driver, options = {}) {
       return value;
     };
     try {
-      if (previous && driver.recoverResumeDraft) {
+      if (item.completionRef) {
+        const id = item.existingTicketId;
+        if (!Number.isSafeInteger(id) || id <= 0 || item.timeEntries.length || item.completedStatus !== 'Completed'
+            || !driver.completeExisting || (previous?.ticketId && previous.ticketId !== id)) {
+          throw new Error('Status-only target is missing or changed. No update was sent.');
+        }
+        if (await call('openTicket',id,item.ticket,{numberOnly:true}) !== true) throw new Error('Status-only ticket could not be opened by number.');
+        const proof = await call('completeExisting',id,{company:item.ticket.company, site:item.ticket.site,
+          reference:item.completionRef, verifyOnly:Boolean(result.completionAttempted)});
+        if (!proof?.verified || proof.ticketId !== id || proof.status !== 'Completed') throw new Error('Ticket completion is unverified.');
+        result.status='completed_verified'; result.ticketStatus='Completed'; await checkpoint(); continue;
+      }
+      if (previous && previous.status!=='deferred' && driver.recoverResumeDraft) {
         await call('recoverResumeDraft', previous.ticketId || item.existingTicketId, item.timeEntries,
           !previous.ticketId && !item.existingTicketId ? item.ticket : null);
       }
@@ -144,10 +172,19 @@ export async function executePlan(plan, driver, options = {}) {
       if (!result.ticketId && Number.isSafeInteger(error.ticketId)) result.ticketId = error.ticketId;
       result.status = 'stopped';
       result.error = error.message;
+      // Only an initial search can yield its place. Drafts and writes never do.
+      if(error===lookupFailure && !result.ticketId && !error.userStopped && !options.shouldStop?.()
+          && await options.deferLookup?.(result) && !options.shouldStop?.()){
+        result.status='deferred';
+        retryIndex ??= ticketIndex;
+        await checkpoint();
+        continue;
+      }
       await checkpoint();
-      return { ok: false, results, stoppedAt: result.recordId || result.summary, ...(error.userStopped?{userStopped:true}:{}) };
+      return { ok: false, results, activeIndex:ticketIndex, stoppedAt: result.recordId || result.summary, ...(error.userStopped?{userStopped:true}:{}) };
     }
   }
+  if(retryIndex!==undefined)return {ok:false,results,activeIndex:retryIndex};
   return { ok: true, results };
 }
 

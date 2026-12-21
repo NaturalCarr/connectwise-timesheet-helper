@@ -3,7 +3,7 @@ import {diagnostic} from './workflow.mjs';
 export async function recordRunnerFailure(run,error,save,publish) {
  const failure=diagnostic('runner',error);
  const checkpoint=run.result || {ok:false,results:[]};
- const last=checkpoint.results?.at(-1);
+ const last=checkpoint.results?.[checkpoint.activeIndex]??checkpoint.results?.at(-1);
  run.state='stopped';
  if(error.backgroundHealth)run.backgroundHealth=structuredClone(error.backgroundHealth);
  run.diagnostics=(run.diagnostics||[]).concat(failure).slice(-100);

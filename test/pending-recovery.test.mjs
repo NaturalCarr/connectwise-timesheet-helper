@@ -41,9 +41,10 @@ test('background journals before dispatch and health stays available while a wri
  let listener,release,started=false;const journal=[];
  const source=readFileSync(new URL('../extension/action-health.js',import.meta.url),'utf8')+'\n'+readFileSync(new URL('../extension/background.js',import.meta.url),'utf8');
  const context={chrome:{runtime:{onMessage:{addListener:fn=>listener=fn}},tabs:{get:async()=>({url:'chrome-extension://example/runner.html#secret'})},storage:{local:{set:async value=>journal.push(structuredClone(value.pendingActionJournal)),get:async()=>({pendingActionJournal:journal.at(-1)})}}},write:async()=>{assert.equal(journal[0].phase,'running');started=true;return new Promise(resolve=>release=()=>resolve({ok:true,ticketId:123}));}};
- runInNewContext(source+';createTicketInTab=write;',context);
+ runInNewContext(source+';beginBackgroundInput=async()=>{};createTicketInTab=write;',context);
  const reply=new Promise(resolve=>listener({action:'createTicket',tabId:7,ticket:{summary:'Example - DITL'}},{tab:{id:9,url:'chrome-extension://example/runner.html#secret'}},resolve));
- while(!started)await new Promise(resolve=>setImmediate(resolve));
+ for(let i=0;!started && i<100;i++)await new Promise(resolve=>setImmediate(resolve));
+ assert.ok(started,'Mocked action failed to start');
  const health=await new Promise(resolve=>listener({action:'helperHealth'},{},resolve));
  assert.equal(health.pending,1);assert.equal(health.actions[0].action,'createTicket');assert.equal(health.actions[0].ownerPresent,true);assert.doesNotMatch(JSON.stringify(health),/secret/);
  release();assert.equal((await reply).ticketId,123);

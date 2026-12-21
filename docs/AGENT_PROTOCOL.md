@@ -1,5 +1,21 @@
 # Agent protocol
 
+## IIQ Rake history (0.16.0)
+
+Opt-in history uses rendered IIQ timeline replies only. Keep message bodies out of diagnostics. Preview exact plain text, verify the source and CW target again, and exclude previously imported responses. Require a unique Internal note editor with empty draft and cleared recipients. Persist a per-ticket guard before Save, verify the saved Internal note after reload and stop on uncertain results. Check eligibility and both tickets again before changing status. Never create tickets, time, email, or IIQ updates through Rake.
+
+## Ticket progress and deferred searches (0.15.18)
+
+Keep ticket and result positions aligned with the original plan. The review cards display checkpoint state and the current operation. Only completed_verified and status_changed_verified qualify as passed.
+
+With Auto-retry enabled and attempts remaining, a transient initial findTickets failure can be deferred after an idle background check. Process the rest of the plan, then revisit deferred searches within the existing retry budget. Resolve any interrupted ticket before revisiting earlier deferred searches. Use activeIndex to identify the stopped ticket in out-of-order results. Never defer ambiguity, an existing-ID fallback, a draft, or a write.
+
+## Time billing and completion without time (0.15.17)
+
+On a fresh automated time draft, defer explicit billing until the remaining fields and Notes match. Use trusted picker input and stable readback, then check the full draft again. AUTO never selects billing. Preserve any mismatched draft during recovery. Never retry a Save to fix billing.
+
+For Multi-Day statusOnly items require a positive CW ID, literal IIQ T-number, explicit Site, Completed and an empty timeEntries list. Never fall back to creation or change other ticket fields. Recheck the exact Company, Site and unique reference after safe reload. Only Working Issue Now can transition. An already Completed record requires no Save. Persist completionAttempted before dispatch so an interruption permits only verification.
+
 ## Quality Owner prerequisite (0.15.16)
 
 After checking durable and page quality-save guards, verify the planned Ticket Owner before fresh quality edits. Never invoke Owner assignment through an uncertain quality guard. During read-only recovery, inspect exact ticket/Company and explicit required-Owner validation before reload. Report a confirmed rejection directly and retain the quality journal. The existing per-ticket Owner recovery may handle ensureTicketQuality only with explicit required-Owner evidence; it must recheck the live rejection and configured owner before the approved correction Save. Uncertain saves alone never authorize that recovery. Resume then reloads and verifies the original quality journal before time entry.

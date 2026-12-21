@@ -1,4 +1,4 @@
-if (typeof importScripts === 'function') importScripts('form-functions.js', 'iiq-browser.js', 'rake-backlog.js', 'quality-browser.js', 'extension-pause.js', 'blank-ticket-recovery.js', 'action-health.js');
+if (typeof importScripts === 'function') importScripts('form-functions.js', 'iiq-browser.js', 'rake-backlog.js', 'rake-notes.js', 'quality-browser.js', 'extension-pause.js', 'blank-ticket-recovery.js', 'action-health.js');
 
 var connectwiseActionQueue = Promise.resolve();
 var connectwisePending = 0, connectwiseCurrentAction = null;
@@ -44,7 +44,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
   if (message?.action === 'helperBuild') {
-    sendResponse({ ok: true, version: '0.15.16', ticketSaveMethod: 'exact-element' });
+    sendResponse({ ok: true, version: '0.15.17', ticketSaveMethod: 'exact-element' });
     return false;
   }
   // Lease heartbeats must not wait behind a long ConnectWise action.
@@ -70,6 +70,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     checkRakeEligibility: message => checkRakeEligibilityInTab(message),
     inspectTicket: inspectTicketInTab,
     readRakeTicket: readRakeTicketInTab,
+    readRakeHistory: message=>readRakeHistoryInTab(message),
+    saveRakeHistory: message=>saveRakeHistoryInTab(message),
     inspectRunDiagnostics: inspectRunDiagnosticsInTab,
     identifyCurrentTicket: identifyCurrentTicketInTab,
     verifyCurrentTicketCompanySite: verifyCurrentTicketCompanySiteInTab,
@@ -82,6 +84,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     ensureTicketCompany: ensureTicketCompanyInTab,
     ensureTicketSite: ensureTicketSiteInTab,
     setTicketStatus: setTicketStatusInTab,
+    completeExisting: completeExistingInTab,
     verifyTicketStatus: verifyTicketStatusInTab,
     readTimeRows: readTimeRowsInTab,
     findTimeEntries: findTimeEntriesInTab,
@@ -121,7 +124,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   });
   connectwiseActionQueue = pending.catch(() => {});
   pending.then(sendResponse, (error) => sendResponse({ ok: false,
-    error: `[Helper 0.15.16; ${message.action}] ${error.message}`,
+    error: `[Helper 0.15.17; ${message.action}] ${error.message}`,
     userStopped:!!error.userStopped,contactFallback:error.contactFallback||null,ticketId: Number.isSafeInteger(error.ticketId) ? error.ticketId : null }));
   return true;
 });
@@ -1733,6 +1736,31 @@ function verifyTicketStatus(ticketId, status) {
     verified: matches && normalize(statuses[0].value) === normalize(status) && savedMessage && freshSaveMessage };
 }
 
+async function completeExistingInTab({tabId, ticketId, target}) {
+  await connectwiseTab(tabId);
+  if (!Number.isSafeInteger(ticketId) || ticketId <= 0 || !/^T-\d+$/.test(target?.reference)
+      || !target.company || !target.site || typeof target.verifyOnly !== 'boolean') throw new Error('Incomplete status-only target.');
+  // Re-read server state even if the tab was left showing a local, unsaved status.
+  await reloadConnectWiseSafely(tabId);
+  const read = async () => {
+    const current = await inspectTicketInTab({tabId,ticketId});
+    const refs = current.summary?.match(/\bT-\d+\b/gi) || [];
+    const normalize = text => String(text || '').trim().replace(/\s+/g,' ').toLowerCase();
+    if (normalize(current.company) !== normalize(target.company) || normalize(current.site) !== normalize(target.site)
+        || refs.length !== 1 || refs[0].toUpperCase() !== target.reference) throw new Error('Status-only ticket identity mismatch.');
+    return normalize(current.status).replace(/\s*~$/, '');
+  };
+  const status = await verifyTicketStatusInTab({tabId,ticketId,status:'Completed'});
+  const current = await read();
+  if (!status.verified || current !== 'completed') {
+    if (target.verifyOnly) throw new Error('Previous completion remains unverified. No repeat Save was sent.');
+    if (current !== 'working issue now' || !/^Working Issue Now\s*~?$/i.test(status.status.trim())) throw new Error('Status changed. Review before completion.');
+    const saved = await setTicketStatusInTab({tabId,ticketId,status:'Completed',forceSave:true});
+    if (!saved.saved || await read() !== 'completed') throw new Error('Status-only completion was not verified after reload.');
+  }
+  return {ok:true,verified:true,ticketId,status:'Completed'};
+}
+
 async function setTicketStatusInTab({ tabId, ticketId, status, forceSave = false }) {
   if (!['Scheduled Remote', 'Scheduled Onsite', 'Working Issue Now', 'Scheduling Required',
     'Escalate / Awaiting lead', 'Waiting Parts/Repair', 'Waiting Client Response', 'Waiting on 3rd Party',
@@ -2098,14 +2126,11 @@ async function prepareTimeDraftInTab({ tabId, ticketId, entry }) {
   // Select Work Type with trusted browser input before filling times. A page
   // .click() can leave GWT's selection unchanged, especially for payroll types.
   await chooseTicketOptionInTab(tabId, frameId, 'input.cw_workType', entry.workType, ticketId);
-  if (entry.billable !== 'AUTO') {
-    const billing = {B:'Billable',NB:'Do Not Bill',NC:'No Charge'}[entry.billable];
-    if(!billing) throw new Error('Unsupported billing choice.');
-    await chooseTicketOptionInTab(tabId, frameId, 'input.cw_billable', billing, ticketId);
-  }
+  // Date, time and agreement changes can reset billing. Leave the picker
+  // alone until the rest of this newly opened draft has been verified.
   const [fill] = await executeConnectWiseScript({
     target: { tabId, frameIds: [frameId] }, func: fillTimeDraft,
-    args: [{ ...entry, ticketId: String(ticketId) }]
+    args: [{ ...entry, ticketId: String(ticketId) }, { deferBilling: true }]
   });
   if (!fill.result?.ok) throw new Error(fill.result?.error || 'Time form fill failed.');
   if (fill.result.warnings?.length) {
@@ -2113,11 +2138,19 @@ async function prepareTimeDraftInTab({ tabId, ticketId, entry }) {
   }
   const notes = await enterNotes({ tabId, frameId, ticketId: String(ticketId), notes: entry.notes });
   if (!notes.ok) throw new Error('Notes were not verified.');
-  const [check] = await executeConnectWiseScript({
+  const checkDraft = async () => (await executeConnectWiseScript({
     target: { tabId, frameIds: [frameId] }, func: verifyCompleteTimeDraft,
     args: [String(ticketId), entry]
-  });
-  if (!check.result?.verified) throw new Error(check.result?.error || 'Time draft did not match the work record.');
+  }))[0]?.result;
+  let check = await checkDraft();
+  if (entry.billable !== 'AUTO' && (check?.verified || check?.billingMismatch)) {
+    const billing = { B:'Billable', NB:'Do Not Bill', NC:'No Charge' }[entry.billable];
+    if (!billing) throw new Error('Unsupported billing choice.');
+    // The trusted picker also waits for stable readback when already selected.
+    await chooseTicketOptionInTab(tabId, frameId, 'input.cw_billable', billing, ticketId);
+    check = await checkDraft();
+  }
+  if (!check?.verified) throw new Error(check?.error || 'Time draft did not match the work record.');
   return { ok: true, ticketId: Number(ticketId), frameId, prepared: true, saved: false };
 }
 
@@ -2159,10 +2192,6 @@ function verifyCompleteTimeDraft(ticketId, entry) {
       || one('input.cw_endTime').value !== display(entry.end)) throw new Error('Time range differs.');
     if (combo(one('input.cw_workType').value) !== combo(entry.workType)
       || combo(one('input.cw_workRole').value) !== combo(entry.workRole)) throw new Error('Work Type or Role differs.');
-    const billable = { B: 'Billable', NB: 'Do Not Bill', NC: 'No Charge' }[entry.billable];
-    const actualBilling = combo(one('input.cw_billable').value);
-    if (entry.billable === 'AUTO' ? !['billable', 'do not bill', 'no charge'].includes(actualBilling)
-      : actualBilling !== combo(billable)) throw new Error('Billable choice differs or automatic value is unreadable.');
     for (const [selector, expected] of [
       ['input.cw_location', entry.location],
       ['input.cw_department', entry.businessUnit],
@@ -2173,7 +2202,8 @@ function verifyCompleteTimeDraft(ticketId, entry) {
     const [startHour, startMinute] = entry.start.split(':').map(Number);
     const [endHour, endMinute] = entry.end.split(':').map(Number);
     const expectedHours = Math.round((endHour * 60 + endMinute - startHour * 60 - startMinute) / 60 * 100) / 100;
-    if (Math.abs(Number(one('input.cw_hours').value) - expectedHours) > 0.02) throw new Error('Actual Hours differs.');
+    const hours = one('input.cw_hours').value.trim();
+    if (!hours || !Number.isFinite(Number(hours)) || Math.abs(Number(hours) - expectedHours) > 0.02) throw new Error('Actual Hours differs.');
     if (one('.public-DraftEditor-content[contenteditable="true"]').innerText.replace(/\r\n/g, '\n').trim()
       !== entry.notes.trim()) throw new Error('Notes differ.');
     const destinations = {
@@ -2184,6 +2214,17 @@ function verifyCompleteTimeDraft(ticketId, entry) {
     }
     for (const selector of ['input.cw_isToContact', 'input.cw_isToResources', 'input.cw_isToCcs']) {
       if (one(selector).checked) throw new Error('An email recipient remains selected.');
+    }
+    // Only report a correctable mismatch after every other field has passed.
+    // Use the same trailing GWT marker normalization as the option picker.
+    const labels = { B: 'Billable', NB: 'Do Not Bill', NC: 'No Charge' };
+    const expected = entry.billable === 'AUTO' ? 'a recognized automatic value' : labels[entry.billable];
+    if (!expected) throw new Error('Unsupported billing choice.');
+    const value = combo(one('input.cw_billable').value).replace(/~$/, '').trim();
+    const actual = Object.values(labels).find(label => combo(label) === value);
+    if (!actual) throw new Error(`Billable is blank or unreadable. Expected ${expected}.`);
+    if (entry.billable !== 'AUTO' && actual !== expected) {
+      return { verified:false, billingMismatch:true, error:`Billable should be ${expected}, but the form shows ${actual}.` };
     }
     return { verified: true };
   } catch (error) { return { verified: false, error: error.message }; }
@@ -2441,10 +2482,13 @@ async function recoverResumeDraftInTab({tabId,ticketId,entries,creationTicket}) 
   const surface=active[0];
   if(surface.result.dialogs && (surface.result.dialogs!==1||surface.result.prompt!==1))throw new Error('An unknown dialog needs review before Resume.');
   const matches=[];
+  const billingErrors=[];
   for(const entry of entries){
     const [check]=await executeConnectWiseScript({target:{tabId,frameIds:[surface.frameId]},func:verifyCompleteTimeDraft,args:[String(ticketId),entry]});
     if(check.result?.verified)matches.push(entry);
+    else if(check.result?.billingMismatch)billingErrors.push(check.result.error);
   }
+  if(!matches.length && billingErrors.length===1)throw new Error(`Open Time Entry on #${ticketId}: ${billingErrors[0]} Review Billable and resume without saving. No changes were discarded.`);
   if(matches.length!==1)throw new Error('Open Time Entry does not exactly match this saved run. No changes were discarded.');
   if(!surface.result.prompt){
     await executeConnectWiseScript({target:{tabId,frameIds:[surface.frameId]},func:resumeDraftSurface,args:['leave']});

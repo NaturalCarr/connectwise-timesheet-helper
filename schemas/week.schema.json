@@ -31,7 +31,15 @@
         "required": [
           "timeEntries"
         ],
+        "if": {"required":["statusOnly"],"properties":{"statusOnly":{"const":true}}},
+        "then": {
+          "required":["existingTicketId","site","titleContains","finalStatus"],
+          "properties":{"timeEntries":{"maxItems":0},"titleContains":{"pattern":"^T-[0-9]+$"},"finalStatus":{"const":"Completed"}},
+          "not":{"anyOf":[{"required":["requestor"]},{"required":["classification"]},{"required":["dueDate"]}]}
+        },
+        "else":{"properties":{"timeEntries":{"minItems":1}}},
         "properties": {
+          "statusOnly":{"type":"boolean","description":"Multi-Day only. Complete an exact existing CW ticket without adding time."},
           "requestor": {"$ref": "quality.schema.json#/$defs/requestor"},
           "dueDate": {"$ref": "quality.schema.json#/$defs/dueDate"},
           "classification": {"$ref": "quality.schema.json#/$defs/classification"},
@@ -134,7 +142,6 @@
           },
           "timeEntries": {
             "type": "array",
-            "minItems": 1,
             "items": {
               "type": "object",
               "additionalProperties": false,

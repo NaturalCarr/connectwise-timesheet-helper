@@ -32,7 +32,7 @@ function links(text){
   if(target==='README.md')return ']('+wiki+')';
   if(target==='FAQ.md'||target==='docs/FAQ.md')return ']('+wiki+'/FAQ)';
   if(target==='../README.md')return ']('+repo+')';
-  if(/^[A-Z_]+\.md$/.test(target))return ']('+source+target+')';
+  if(/^[A-Z_]+\.md(?:#[\w-]+)?$/.test(target))return ']('+source+target+')';
   return match;
  });
 }

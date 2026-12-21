@@ -1,7 +1,7 @@
 import { configuredDefaults } from './config-settings.mjs';
 import { mainWorkspaceTab } from './navigation.mjs';
 import { eodStatuses } from './eod-model.mjs';
-import { collectOpenRakeReferences, validateRakeInput, previewRake, applyRake, iiqReferences, rakeDirection } from './rake-model.mjs';
+import { collectOpenRakeReferences, validateRakeInput, previewRake, applyRake, iiqReferences, rakeDirection, rakeState } from './rake-model.mjs';
 import {mountRakeSettingsGear} from './rake-settings.mjs';
 const $ = id => document.getElementById(id);
 let preview = null, busy = false, stop = false, continuing = false;
@@ -42,7 +42,9 @@ async function input(browser = null) {
  lastInput=validateRakeInput({schemaVersion:'1.0',direction:rakeDirection,resourcesFilter,tickets:collected.tickets});
  return lastInput;
 }
-function log(value) { $('result').textContent = JSON.stringify(value, null, 2); }
+// Conversation text belongs in the preview, never on the diagnostics clipboard.
+function diagnosticsOnly(key,value){return ['historyBlocks','note','messages'].includes(key)?undefined:value;}
+function log(value) { $('result').textContent = JSON.stringify(value, diagnosticsOnly, 2); }
 function busyState(value) {
  busy = value;
  document.querySelectorAll('button,input,select,textarea').forEach(el => { el.disabled = ['copy','copy-top'].includes(el.id)?false:value; });
@@ -69,8 +71,21 @@ function render() {
   const target = document.createElement('label'); const name = document.createElement('span'); name.textContent = 'Set CW status to'; const select = document.createElement('select'); select.add(new Option('Choose status…',''));
   for (const status of eodStatuses) select.add(new Option(status,status));
   select.value = row.targetStatus || ''; select.disabled = busy || !['change','review','unchanged'].includes(row.state);
-  select.onchange = () => { row.targetStatus = select.value || null; row.reason = 'Manually reviewed CW mapping'; row.state = row.targetStatus ? (row.targetStatus === row.cwStatus.replace(/~$/,'').trim() ? 'unchanged' : 'change') : 'review'; row.selected = row.state === 'change'; render(); persistResults().catch(error=>{$('status').textContent=error.message;}); };
+  const changed=()=>{row.state=rakeState(row);row.selected=row.state==='change';render();persistResults().catch(error=>{$('status').textContent=error.message;});};
+  select.onchange = () => { row.targetStatus = select.value || null; row.reason = 'Manually reviewed CW mapping'; changed(); };
   target.append(name,select); states.append(target); card.append(states);
+  if(row.note){
+   const choice=document.createElement('label'),include=document.createElement('input');
+   choice.className='history-option';include.type='checkbox';include.checked=row.includeNote;
+   include.disabled=busy||!['change','review','unchanged'].includes(row.state);
+   include.onchange=()=>{row.includeNote=include.checked;changed();};
+   choice.append(include,'Add Internal note · '+row.messageCount+' new '+(row.messageCount===1?'message':'messages'));
+   const panel=document.createElement('details'),caption=document.createElement('summary'),body=document.createElement('pre');
+   caption.textContent='Preview IIQ ticket history';body.className='history-preview';body.textContent=row.note;
+   panel.append(caption,body);card.append(choice,panel);
+  }else if(row.historyBlocks&&!row.error){
+   const info=document.createElement('p');info.textContent=row.historyBlocks.length?'No new IIQ replies to copy.':'No IIQ replies found.';card.append(info);
+  }
   const reason = document.createElement('p'); reason.className = 'row-detail'; reason.textContent = row.error || row.reason || ''; card.append(reason); $('rows').append(card);
  }
  $('summary').textContent = Object.entries(counts).map(([key,count]) => `${count} ${key}`).join(' · ') || 'No handled IIQ references found in this scope.';
@@ -120,7 +135,15 @@ async function driver() {
  return {
   async listOpenTickets(resourcesFilter){return send('listRakeOpenTickets',cwTabId,{resourcesFilter});},
   async checkEligible(ticketId,resourcesFilter){$('status').textContent='Checking CW #'+ticketId+' is still open and assigned…';return send('checkRakeEligibility',cwTabId,{ticketId,resourcesFilter});},
-  async readIiq(reference) { $('status').textContent = 'Reading ' + reference + ' in IIQ…'; return send('readIiqStatus', iiqTabId, { reference }); },
+  async readIiq(reference,includeHistory) { $('status').textContent = 'Reading ' + reference + ' in IIQ…'; return send('readIiqStatus', iiqTabId, { reference,includeHistory }); },
+  async readHistory(ticketId,reference,blocks){
+   $('status').textContent='Checking Internal notes on CW #'+ticketId+'…';
+   return send('readRakeHistory',await getDetailTab(),{ticketId,reference,company:settings.company,blocks});
+  },
+  async addInternalNote(ticketId,reference,expectedStatus,note){
+   $('status').textContent='Adding IIQ history to CW #'+ticketId+'…';
+   return send('saveRakeHistory',await getDetailTab(),{ticketId,reference,company:settings.company,expectedStatus,note});
+  },
   async resolveCw(reference) {
    $('status').textContent = 'Matching ' + reference + ' in ConnectWise…';
    const found = await send('findRakeTickets', cwTabId, { ticket: { ...settings, summary: reference, titleContains: reference } });
@@ -144,6 +167,7 @@ async function locked(work) {
 }
 function invalidateScan(){preview=null;lastInput=null;continuing=false;render();persistResults().catch(error=>{$('status').textContent=error.message;});$('status').textContent='Search settings changed. Scan again before applying.';}
 $('scope').onchange=()=>{scopeChanged();invalidateScan();};
+$('include-history').onchange=invalidateScan;
 for(const id of ['resources-filter','limit','origin','input-json'])$(id).addEventListener('change',invalidateScan);
 for(const id of ['iiq-tab','cw-tab'])$(id).addEventListener('change',()=>{
  if(id==='cw-tab')detailTabId=null;
@@ -159,21 +183,22 @@ $('scan').onclick = () => locked(async () => {
  const browser = await driver(); const plan = await input(browser); if (!plan.tickets.length) throw new Error('No open assigned CW tickets with one IIQ reference were found in this scope.');
  const prior=(await chrome.storage.local.get(configurationKey))[configurationKey]||{};await chrome.storage.local.set({[configurationKey]:{...prior,origin:origin(),resourcesFilter:plan.resourcesFilter,scope:$('scope').value==='json'?(prior.scope||'cw-open'):$('scope').value,limit:Number($('limit').value)}});
  preview = null; render();
- preview = await previewRake(plan, browser, async rows => { preview = { direction:rakeDirection, rows }; render(); log(preview); await persistResults(); }, () => stop);
+ preview = await previewRake(plan, browser, async rows => { preview = { direction:rakeDirection, rows }; render(); log(preview); await persistResults(); }, () => stop,{includeHistory:$('include-history').checked});
+ preview.includeHistory=$('include-history').checked;
  await persistResults(); log(preview); $('status').textContent = stop ? 'Scan stopped. Read rows remain available for review.' : 'Scan finished. Review the proposed CW changes; nothing has been saved.';
 });
 $('apply').onclick = () => locked(async () => {
  const browser=await driver();
  const result=await applyRake(preview,browser,async results=>{log({direction:rakeDirection,results});await persistResults({direction:rakeDirection,results});},()=>stop);
  continuing=!result.ok;await persistResults(result);log(result);
- for(const saved of result.results)if(['saved_verified','already_matched','skipped'].includes(saved.state)){const row=preview.rows.find(row=>row.reference===saved.reference);if(row){if(saved.state!=='skipped')row.cwStatus=saved.targetStatus;row.state=saved.state==='skipped'?'skipped':'unchanged';row.reason=saved.reason||row.reason;row.selected=false;}}
+ for(const saved of result.results)if(['saved_verified','already_matched','skipped'].includes(saved.state)){const row=preview.rows.find(row=>row.reference===saved.reference);if(row){if(saved.state!=='skipped')row.cwStatus=saved.targetStatus;row.state=saved.state==='skipped'?'skipped':'unchanged';row.reason=saved.reason||row.reason;row.selected=false;if(saved.noteState){row.note='';row.includeNote=false;row.reason=saved.noteState==='saved_verified'?'Internal note verified in ConnectWise.':'IIQ messages already recorded.';}}}
  await persistResults(result);
- $('status').textContent=result.ok?'Selected CW statuses verified. IIQ was not changed.':stop?'Stopped after the current ticket. Review the results before continuing.':'Rake stopped. Review the failed row; prior verified saves remain recorded.';
+ $('status').textContent=result.ok?(result.results.some(r=>r.noteState)?'Selected CW changes checked. See each ticket for its note and status result.':'Selected CW statuses verified. IIQ was not changed.'):stop?'Stopped after the current ticket. Review the results before continuing.':'Rake stopped. '+(result.results.at(-1)?.error||'Review the failed row before continuing.');
 });
 for(const id of ['copy','copy-top'])$(id).onclick=async event=>{
  event.preventDefault();
  const diagnostics={helperVersion:chrome.runtime.getManifest().version,copiedAt:new Date().toISOString(),working:busy,status:$('status').textContent,currentAction,preview,runDetails:$('result').textContent};
- try{await navigator.clipboard.writeText(JSON.stringify(diagnostics,null,2));$(id).title='Rake diagnostics copied';}
+ try{await navigator.clipboard.writeText(JSON.stringify(diagnostics,diagnosticsOnly,2));$(id).title='Rake diagnostics copied';}
  catch(error){$('status').textContent='Copy failed: '+error.message+'. Expand Results and diagnostics to select the text manually.';}
 };
 const saved=await chrome.storage.local.get([configurationKey,journalKey]);
@@ -182,6 +207,7 @@ if(saved[configurationKey]?.resourcesFilter)$('resources-filter').value=saved[co
 if(['cw-open','cw-recent'].includes(saved[configurationKey]?.scope))$('scope').value=saved[configurationKey].scope;
 if(Number.isSafeInteger(saved[configurationKey]?.limit)&&saved[configurationKey].limit>0)$('limit').value=String(saved[configurationKey].limit);
 if(saved[journalKey]?.preview?.openOnly && saved[journalKey]?.preview?.resourcesFilter){preview=saved[journalKey].preview;continuing=true;log(saved[journalKey]);$('status').textContent='Restored the last scan. Scan again for current statuses, or apply with fresh checks.';render();}
+$('include-history').checked=preview?.includeHistory===true;
 scopeChanged();await refreshTabs().catch(error=>{$('permission-status').textContent=error.message;});
 
 $('sample').onclick=()=>{const link=document.createElement('a');link.href=chrome.runtime.getURL('RAKE-EXAMPLE.json');link.download='iiq-rake-example.json';link.click();};

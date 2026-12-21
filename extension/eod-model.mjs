@@ -44,9 +44,22 @@ export function renderPlannedEod(record) {
   return renderEodTable(plan,record.tickets.map(row=>({summary:row.summary || row.titleContains})));
 }
 
+function reportTitle({ subject, date }) {
+  const title = subject.replace(/\s+/g, ' ');
+  const [year, month, day] = date.split('-');
+  const monthName = new Date(date + 'T00:00:00Z').toLocaleString('en-US', { month: 'long', timeZone: 'UTC' });
+  // Keep the date for undated subjects without repeating the usual ISO, US or written dates.
+  const numeric = new RegExp(`\\b0?${Number(month)}[./-]0?${Number(day)}[./-]${year}\\b`);
+  const written = new RegExp(`\\b(?:${monthName}|${monthName.slice(0, 3)}\\.?) 0?${Number(day)},? ${year}\\b`, 'i');
+  return title.includes(date) || numeric.test(title) || written.test(title) ? title : `${title} - ${date}`;
+}
+
 function renderEodTable(plan, verified) {
   const lines = (text) => text.split(/\r?\n/).filter(Boolean).map((line) => `<li>${escape(line)}</li>`).join('');
-  return `<h2>${escape(plan.subject)}</h2><p>${escape(plan.date)}</p><table style="border-collapse:collapse;border:1px solid #444;color:#111;background-color:#fff" border="1" cellspacing="0" cellpadding="8"><thead><tr><th style="border:1px solid #444;padding:8px;text-align:left;background-color:#eee">Ticket</th><th style="border:1px solid #444;padding:8px;text-align:left;background-color:#eee">Status</th><th style="border:1px solid #444;padding:8px;text-align:left;background-color:#eee">Notes</th><th style="border:1px solid #444;padding:8px;text-align:left;background-color:#eee">Next Step</th></tr></thead><tbody>${renderVisitTimes(plan)}${plan.tickets.map((ticket, index) => (ticket.omitFromEod || /payroll\s+wrap/i.test(verified[index].summary || ticket.titleContains)) ? '' :
+  const title = `<tr><th colspan="4" align="center" style="border:1px solid #444;padding:12px 8px;text-align:center;white-space:nowrap;font-size:18px;font-weight:bold;background-color:#fff">${escape(reportTitle(plan))}</th></tr>`;
+  const headings = ['Ticket', 'Status', 'Notes', 'Next Step'].map(label =>
+    `<th style="border:1px solid #444;padding:8px;text-align:left;background-color:#eee">${label}</th>`).join('');
+  return `<table style="border-collapse:collapse;border:1px solid #444;color:#111;background-color:#fff" border="1" cellspacing="0" cellpadding="8"><thead>${title}<tr>${headings}</tr></thead><tbody>${renderVisitTimes(plan)}${plan.tickets.map((ticket, index) => (ticket.omitFromEod || /payroll\s+wrap/i.test(verified[index].summary || ticket.titleContains)) ? '' :
     `<tr><td style="border:1px solid #444;padding:8px;vertical-align:top">${escape(verified[index].summary || ticket.titleContains || 'Ticket')}</td><td style="border:1px solid #444;padding:8px;vertical-align:top">${escape(ticket.reportStatus || ticket.status)}</td><td style="border:1px solid #444;padding:8px;vertical-align:top"><ul>${lines(ticket.notes)}</ul></td><td style="border:1px solid #444;padding:8px;vertical-align:top">${ticket.nextStep ? `<ul>${lines(ticket.nextStep)}</ul>` : 'N/A'}</td></tr>`).join('')}${renderEodExtras(plan, true)}</tbody></table>`;
 }
 

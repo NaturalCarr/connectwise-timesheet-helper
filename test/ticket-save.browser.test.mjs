@@ -190,6 +190,45 @@ test('explicit Billable uses a trusted option click when synthetic clicks are ig
   assert.equal(result.selected,'Billable');assert.equal(await frame.evaluate(()=>window.selections),1);
  }));
 
+test('lunch applies No Charge after a Notes reset and never saves or discards changed billing',
+ {skip:!enabled},async()=>fixture(async({frame,chrome})=>{
+  chrome.tabs.get=async()=>({url:'https://na.myconnectwise.net/ConnectWise.aspx'});
+  const forms=readFileSync(new URL('../extension/form-functions.js',import.meta.url),'utf8');
+  await frame.setContent(`<input class="cw_ChargeToTextBox" value="Company / 123 - Lunch">
+    <input class="cw_isEnteringTime" type="checkbox" checked>
+    <div><label>Date:</label><input type="text"></div><input class="cw_startTime"><input class="cw_endTime">
+    <input class="cw_hours" value="0.50"><input class="cw_workType" value="Onsite Support">
+    <input class="cw_workRole" value="Onsite Engineer"><input class="cw_ticketStatus" value="Working Issue Now">
+    <div class="public-DraftEditor-content" contenteditable="true" style="height:40px"></div>
+    <input class="cw_isToContact" type="checkbox" checked><input class="cw_isToResources" type="checkbox">
+    <input class="cw_isToCcs" type="checkbox"><input class="cw_isDiscussion" type="checkbox" checked>
+    <input class="cw_isInternal" type="checkbox"><input class="cw_isResolution" type="checkbox">
+    <input class="cw_billable" value="No Charge"><div id="arrow">Select</div>
+    <script>
+      const field=document.querySelector('.cw_billable');
+      document.querySelector('[contenteditable]').oninput=()=>{field.value='Billable'};
+      window.picks=0;
+      document.querySelector('#arrow').onclick=()=>{
+        const menu=document.createElement('div');menu.className='gwt-dropdown-options';
+        menu.innerHTML='<div class="mm_label">No Charge</div>';
+        menu.firstChild.onclick=e=>{if(e.isTrusted){window.picks++;field.value='No Charge ~';menu.remove();}};
+        document.body.append(menu);
+      };
+    </script>`);
+  const api=runInNewContext(forms+'\n'+source+'\n({prepareTimeDraftInTab,verifyPreparedTimeInTab,savePreparedTimeInTab,recoverResumeDraftInTab})',{chrome,setTimeout});
+  const entry={date:'2026-12-15',start:'11:33',end:'12:03',workType:'Onsite Support',workRole:'Onsite Engineer',notes:'Lunch.',billable:'NC'};
+  const args={tabId:7,ticketId:123,frameId:3,entry};
+  assert.equal((await api.prepareTimeDraftInTab(args)).saved,false);
+  assert.equal(await frame.evaluate(()=>window.picks),1);
+  assert.equal((await api.verifyPreparedTimeInTab(args)).verified,true);
+  await frame.locator('.cw_billable').fill('Do Not Bill');
+  await assert.rejects(api.savePreparedTimeInTab(args),/No Charge.*Do Not Bill/);
+  await assert.rejects(api.recoverResumeDraftInTab({...args,entries:[entry]}),/No Charge.*Do Not Bill.*No changes were discarded/);
+  assert.equal(await frame.locator('.cw_billable').inputValue(),'Do Not Bill');
+  await frame.locator('.cw_billable').fill('Unknown');
+  assert.equal((await api.verifyPreparedTimeInTab(args)).verified,false);
+ }));
+
 test('real browser unsaved-changes prompt is cancelled without discarding the form',
  {skip:!enabled},async()=>fixture(async({page,frame,chrome})=>{
    page.on('dialog',()=>{});

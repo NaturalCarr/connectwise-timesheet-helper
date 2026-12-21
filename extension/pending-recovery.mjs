@@ -10,7 +10,7 @@ export async function reconcilePendingRun(run, tabId, driver, log) {
  const health=await driver.health();await log('health',health);
  if(health.pending)throw Error('The background action is still executing ('+describeHealth(health)+'). No recovery navigation or retry was sent. Check again after it finishes; elapsed time does not cancel a write.');
  const rows=run.evidence?.results||run.result?.results||[];
- const row=rows.findLast(r=>r.step && !['completed_verified','status_changed_verified'].includes(r.status));
+ const row=rows.findLast(r=>r.step && !['completed_verified','status_changed_verified','deferred'].includes(r.status));
  if(!row)throw Error('No stopped ticket checkpoint is available to reconcile. Saved work was left unchanged.');
  const item=run.plan.tickets.find(i=>i.recordId===row.recordId);
  if(!item)throw Error('The stopped ticket is missing from the saved plan.');

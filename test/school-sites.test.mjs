@@ -13,13 +13,13 @@ test('uncommitted Site selection stops before Save',async()=>{const ctx={...base
 
 test('Site action response is accepted by the runner when already selected',async()=>{
  let listener;const ctx={setTimeout:fn=>fn(),chrome:{storage:{local:{set:async()=>{}}},runtime:{onMessage:{addListener:fn=>listener=fn}}},read:async()=>[{result:{company:'Democracy Prep Public Schools',verified:true}}],frame:async()=>({frameId:0,state:{status:'Working Issue Now'}})};
- runInNewContext(source+';executeConnectWiseScript=read;matchingFrame=frame;',ctx);
+ runInNewContext(source+';beginBackgroundInput=async()=>{};executeConnectWiseScript=read;matchingFrame=frame;',ctx);
  const result=await new Promise(resolve=>listener({action:'ensureTicketSite',company:'Democracy Prep Public Schools',tabId:1,ticketId:1767401,site:'Democracy Prep Endurance High School'},null,resolve));
  assert.equal(result.ok,true);assert.equal(result.verified,true);assert.equal(result.alreadySet,true);
 });
 test('changed Site success includes ok only after fresh save and reload verification',async()=>{
  let reads=0,saves=0,reloads=0,listener;const ctx={setTimeout:fn=>fn(),chrome:{storage:{local:{set:async()=>{}}},runtime:{onMessage:{addListener:fn=>listener=fn}}},read:async({func})=>{if(func.name==='inspectSchoolSite'){reads++;return[{result:{company:'Democracy Prep Public Schools',verified:saves>0}}];}return[{result:{verified:true}}];},frame:async()=>({frameId:0,state:{status:'Working Issue Now'}}),select:async()=>{},clear:async()=>{},save:async()=>saves++,reload:async()=>reloads++};
- runInNewContext(source+';executeConnectWiseScript=read;matchingFrame=frame;selectSchoolSite=select;trustedTicketSave=save;reloadConnectWiseSafely=reload;',ctx);
+ runInNewContext(source+';beginBackgroundInput=async()=>{};executeConnectWiseScript=read;matchingFrame=frame;selectSchoolSite=select;trustedTicketSave=save;reloadConnectWiseSafely=reload;',ctx);
  const result=await new Promise(resolve=>listener({action:'ensureTicketSite',company:'Democracy Prep Public Schools',tabId:1,ticketId:1767401,site:'Democracy Prep Endurance High School'},null,resolve));
  assert.equal(result.ok,true);assert.equal(result.verified,true);assert.equal(result.saved,true);assert.equal(saves,1);assert.equal(reloads,1);
 });

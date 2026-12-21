@@ -1,6 +1,6 @@
 export function ownerRecoveryCandidate(run){
  if(run?.state!=='stopped'||run.result?.ok)return null;
- const index=(run.result?.results?.length||0)-1,result=run.result?.results?.[index],item=run.plan?.tickets?.[index];
+ const index=run.result?.activeIndex??((run.result?.results?.length||0)-1),result=run.result?.results?.[index],item=run.plan?.tickets?.[index];
  if(!Number.isSafeInteger(result?.ticketId)||result.ticketId<=0||!item?.ticket?.company||result.entries?.some(e=>e.status==='save_attempted'))return null;
  if(run.ownerExceptions?.some(e=>e.ticketId===result.ticketId))return null;
  const error=result.error||run.result.error||'';

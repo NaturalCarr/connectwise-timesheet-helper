@@ -24,13 +24,13 @@ export function reviewPlan(plan, targetHours=8.5) {
     }
     day.shortfallMinutes=Math.max(0,Math.round(targetHours*60)-day.totalMinutes);
   }
-  return {tickets:plan.tickets.map(item=>({summary:item.ticket.summary,lookup:item.existingTicketId?`Ticket #${item.existingTicketId}`:item.ticket.titleContains?`Title contains: ${item.ticket.titleContains}`:'Exact title at configured company/site',action:item.existingTicketId?'Reuse exact ticket; title fallback only after verified number miss':'Find/reuse; create only after verified no match',status:item.completedStatus,entries:item.timeEntries.length})),days:Object.values(days)};
+  return {tickets:plan.tickets.map(item=>({summary:item.ticket.summary,lookup:item.existingTicketId?`Ticket #${item.existingTicketId}`:item.ticket.titleContains?`Title contains: ${item.ticket.titleContains}`:'Exact title at configured company/site',action:item.completionRef?'Status only. Verify '+item.completionRef+' and complete without adding time.':item.existingTicketId?'Reuse exact ticket; title fallback only after verified number miss':'Find/reuse; create only after verified no match',status:item.completedStatus,entries:item.timeEntries.length})),days:Object.values(days)};
 }
 export function resumePlan(plan, previous) {
   const next=structuredClone(plan);
   for(let i=0;i<next.tickets.length;i++) {
     const prior=previous?.results?.[i];
-    if(prior?.ticketId) { next.tickets[i].existingTicketId=prior.ticketId; delete next.tickets[i].ticket.titleContains; }
+    if(prior?.ticketId && !next.tickets[i].completionRef) { next.tickets[i].existingTicketId=prior.ticketId; delete next.tickets[i].ticket.titleContains; }
   }
   return next;
 }

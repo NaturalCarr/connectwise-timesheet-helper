@@ -14,6 +14,6 @@ test('rake requires stable current fields before returning',async()=>{const r=re
 test('recorded-number navigation uses the observed CW ticket page route, including closed records',async()=>{
  let navigated;const ctx={URL,chrome:{runtime:{onMessage:{addListener(){}}},tabs:{get:async()=>({url:'https://na.myconnectwise.net/v2025_1/ConnectWise.aspx?locale=en_US#old'}),update:async(id,value)=>{assert.equal(id,7);navigated=value;}}},validate:async()=>{}};
  await runInNewContext(source+';connectwiseTab=validate;openRakeNumberInTab({tabId:7,ticketId:456});',ctx);
- const url=new URL(navigated.url);assert.equal(url.pathname,'/v2025_1/ConnectWise.html');assert.equal(url.searchParams.get('routeTo'),'ServiceFV');assert.equal(url.searchParams.get('srRecID'),'456');assert.equal(navigated.active,true);assert.equal(url.hash,'');
+ const url=new URL(navigated.url);assert.equal(url.pathname,'/v2025_1/ConnectWise.html');assert.equal(url.searchParams.get('routeTo'),'ServiceFV');assert.equal(url.searchParams.get('srRecID'),'456');assert.equal(navigated.active,undefined);assert.equal(url.hash,'');
 });
 test('invalid recorded IDs stop before navigation',async()=>{const ctx={chrome:{runtime:{onMessage:{addListener(){}}}}};await assert.rejects(runInNewContext(source+';openRakeNumberInTab({tabId:7,ticketId:0});',ctx),/positive recorded/);});

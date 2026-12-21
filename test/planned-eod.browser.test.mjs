@@ -9,5 +9,15 @@ test('JSON Daily Report opens and copies before any browser submission',{skip:pr
  await page.goto('https://helper.test/planned-eod.html#00000000-0000-0000-0000-000000000001');await page.waitForFunction(()=>document.querySelector('#preview table'));
  await page.screenshot({path:'.local/planned-report-redesign.png',fullPage:true});assert.match(await page.locator('.notice').innerText(),/does not confirm ConnectWise saves/);
  await page.getByRole('button',{name:'Copy Daily Report to Clipboard',exact:true}).click();await page.waitForFunction(()=>window.copied);assert.match(await page.evaluate(()=>window.copied),/2 x M1, 1 x M4/);assert.equal((await page.evaluate(()=>window.actions)).length,0);assert.deepEqual(errors,[]);
+ const title=await page.evaluate(()=>{
+   const table=document.querySelector('#preview table');
+   const row=table.rows[0], cell=row.cells[0], style=getComputedStyle(cell);
+   const copy=new DOMParser().parseFromString(window.copied,'text/html');
+   return {cells:row.cells.length,span:cell.colSpan,text:cell.innerText,align:style.textAlign,
+     wrap:style.whiteSpace,headers:[...table.rows[1].cells].map(c=>c.innerText),
+     copied:copy.body.firstElementChild?.querySelector('thead tr')?.outerHTML===row.outerHTML};
+ });
+ assert.deepEqual(title,{cells:1,span:4,text:plan.endOfDay.subject,align:'center',wrap:'nowrap',
+   headers:['Ticket','Status','Notes','Next Step'],copied:true});
  }finally{await browser.close();}
 });

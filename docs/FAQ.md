@@ -70,8 +70,12 @@ Yes. Each acronym maps to an exact CW Company and Site. The legacy JSON key is s
 
 ## Does IIQ Rake change Incident IQ or create tickets?
 
-No. Rake reads IIQ and applies reviewed status changes to eligible CW tickets. It doesn't create tickets or time records, and it ignores Pending Closure, Completed, and Closed tickets.
+No. Rake reads IIQ and applies reviewed status changes and optional Internal notes to eligible CW tickets. It doesn't create tickets or time records, and it ignores Pending Closure, Completed, and Closed tickets.
 
 ## Will updating the extension erase my settings?
 
 Keep the same extension folder, replace its files, and reload it. Settings stay in that browser profile. Let active saves finish verification before updating.
+
+## How do I copy IIQ replies to ConnectWise?
+
+Enable **Include IIQ replies as an Internal ticket note** before scanning. Review the latest reply and earlier messages under **Preview IIQ ticket history**. The helper checks for replies already imported and verifies the saved note before applying a status change. Select the current CW status to save only the note.

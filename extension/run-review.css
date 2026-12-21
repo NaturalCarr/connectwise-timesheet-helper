@@ -25,3 +25,22 @@
 .review-ticket-heading:focus-visible{outline:2px solid #5481c8;outline-offset:4px}
 .review-compact-meta{display:block;color:#526277;font-size:12px;margin-top:6px}
 .review-ticket[open]>.review-ticket-heading{border-bottom:1px solid #e2e8f0;padding-bottom:12px;margin-bottom:12px}
+#review-count{float:right;font-size:13px;font-weight:600;color:#455870}
+.review-ticket[data-state]{background:var(--card-bg,#fff);border-color:var(--card-border,#cbd5e1);--state-ink:#445875}
+.review-ticket[data-state=queued]{--card-bg:#eef0f3;--card-border:#ced4dd;--state-ink:#455364}
+.review-ticket[data-state=working]{--card-bg:#fff6bc;--card-border:#dabc30;--state-ink:#735400}
+.review-ticket[data-state=passed]{--card-bg:#e2f8ea;--card-border:#8acd9f;--state-ink:#126037}
+.review-ticket[data-state=deferred]{--card-bg:#ffe4c8;--card-border:#f3a45a;--state-ink:#923c08}
+.review-ticket[data-state=stopped]{--card-bg:#ffe1e1;--card-border:#eb9898;--state-ink:#9d2128}
+.review-ticket[data-state]>.review-ticket-heading{display:grid;grid-template-columns:minmax(0,1fr) minmax(11rem,26%);align-items:center;gap:12px;padding-right:36px}
+.review-ticket[data-state]>.review-ticket-heading::after{top:50%;transform:translateY(-50%)}
+.review-live{color:var(--state-ink);font-size:12px;font-weight:500;display:grid;gap:2px;overflow-wrap:anywhere}
+.review-live strong{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700}
+.review-live strong::before{content:'';width:9px;height:9px;border-radius:50%;background:currentColor}
+.review-live span:not(:empty){padding-left:17px}
+.review-live span:empty{display:none}
+@media(max-width:650px){
+ .review-ticket[data-state]>.review-ticket-heading{grid-template-columns:minmax(0,1fr);gap:8px;padding-right:20px}
+ .review-live{display:flex;align-items:center;flex-wrap:wrap;gap:3px 10px}
+ .review-live span:not(:empty){padding-left:0}
+}

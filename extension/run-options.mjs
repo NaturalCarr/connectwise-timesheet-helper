@@ -1,7 +1,7 @@
 export function retryLimit(value){const n=Number(value);if(!Number.isInteger(n)||n<1||n>5)throw new Error('Choose 1 to 5 retries.');return n;}
 export function canRetryRun(result){
  if(result?.ok||result?.userStopped)return false;
- const stopped=result?.results?.at(-1),error=String(result?.error||stopped?.error||'');
+ const stopped=result?.results?.[result.activeIndex]??result?.results?.at(-1),error=String(result?.error||stopped?.error||'');
  if(!stopped || stopped.entries?.some(e=>e.status==='save_attempted'))return false;
  if(['createTicket','saveTimeEntry','setTicketStatus','ensureTicketCompany','ensureTicketSite','ensureTicketQuality'].includes(stopped.step))return false;
  if(/ambiguous|multiple|review|reconcil|changed|not found|no tab|sign.?in|log.?in|permission|credential|unverified save|may have taken effect|background connection was interrupted/i.test(error))return false;
@@ -46,7 +46,7 @@ export async function mountRunOptions(anchor,storage){
  sounds.style.width='auto';sounds.style.display='inline-block';
  const preview=createRunSounds();
  for(const outcome of ['completed','failed']){const test=document.createElement('button');test.type='button';test.textContent=outcome==='completed'?'Test completion sound':'Test failure sound';test.onclick=async()=>{await preview.arm();await preview.play(outcome);};box.append(test);}
- const note=document.createElement('p');note.textContent='Retries resume saved progress. Ambiguous matches, uncertain saves and other changes needing review stop immediately.';box.append(note);
+ const note=document.createElement('p');note.textContent='Auto-retry moves temporary ticket search failures to the end. Ambiguous matches and uncertain saves stop immediately.';box.append(note);
  anchor.insertAdjacentElement('afterend',box);
  const read=()=>({autoRetry:retry.checked,retryLimit:retryLimit(select.value),sounds:sounds.checked});
  const save=async()=>{select.disabled=!retry.checked;await storage.set({runOptions:read()});};retry.onchange=save;select.onchange=save;sounds.onchange=save;

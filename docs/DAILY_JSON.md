@@ -1,5 +1,22 @@
 # Daily tickets, time, and email
 
+## Complete an existing ticket without entering time
+
+In helper 0.15.17 and later, a Multi-Day file with startDate and endDate can include the following item for a ticket whose time is already saved. Replace the example identifiers and Site with verified values.
+
+```json
+{
+  "statusOnly": true,
+  "existingTicketId": 1234567,
+  "titleContains": "T-12345",
+  "site": "Example Site",
+  "finalStatus": "Completed",
+  "timeEntries": []
+}
+```
+
+This item adds zero minutes. It verifies the CW number, Company, Site and IIQ reference and only changes Working Issue Now to Completed. If the ticket is already Completed, it skips Save. A mismatch stops the run. Resume only rechecks an attempted completion. Keep requestor, classification and due date edits out of this item.
+
 Optional `endOfDay.reportEntries` (0.14.1) adds report-only rows with title, status, notes and optional nextStep. These never create tickets or time. Use this when part of DITL should appear separately in the report while its time remains on DITL.
 
 ## Requestor, due date and classification

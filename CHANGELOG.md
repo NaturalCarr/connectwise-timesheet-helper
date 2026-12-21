@@ -1,5 +1,21 @@
 # Development notes and version history
 
+## 0.16.0
+
+- IIQ Rake can preview and save one Internal note with new replies from the full timeline, including authors and timestamps. The latest reply appears above IIQ Ticket History.
+- Support notes when statuses already match. Recheck for duplicate replies and verify the saved note before changing status.
+
+## 0.15.18
+
+- Track the current step, verified ticket number and pass count in the review cards. Colors and text distinguish ready, queued, working, passed, deferred and stopped tickets.
+- With Auto-retry enabled, a temporary initial search failure can wait until the end of the run. The retry limit still applies. Ambiguous results and uncertain saves stop the run.
+
+## 0.15.17
+
+- Choose explicit time billing after entering Notes and checking the rest of the draft. Verify the exact selection again before Save. A billing mismatch on Resume preserves the draft and reports the expected and observed choices.
+- Multi-Day JSON can complete an existing ticket by number and IIQ reference without adding time. A previous attempt allows only a read-only check.
+- Daily Reports center the title in a single merged row above the column headings.
+
 ## 0.15.16
 
 - Verify Ticket Owner before fresh Contact, Email, due-date or classification edits.

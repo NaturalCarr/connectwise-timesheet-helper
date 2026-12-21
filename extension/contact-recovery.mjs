@@ -3,7 +3,7 @@ export function contactRecoveryCandidate(run){
  const contactFailure=/No (?:unique active CW contact matched|CW contact was found)|Contact picker did not open|Contact picker did not become visible and editable|Contact picker became unavailable while reading search results|Selected contact email was not retained/i;
  if(run.result?.error&&!contactFailure.test(run.result.error))return null;
  if(run.result?.lastStep&&run.result.lastStep!=='ensureTicketQuality')return null;
- const index=(run.result?.results?.length||0)-1,result=run.result?.results?.[index],item=run.plan?.tickets?.[index];
+ const index=run.result?.activeIndex??((run.result?.results?.length||0)-1),result=run.result?.results?.[index],item=run.plan?.tickets?.[index];
  if(result?.step!=='ensureTicketQuality'||!Number.isSafeInteger(result.ticketId)||result.ticketId<=0||!item?.ticket?.requestor?.email)return null;
  if(result.entries?.some(entry=>entry.status==='save_attempted')||!contactFailure.test(result.error||''))return null;
  return {index,ticketId:result.ticketId,company:item.ticket.company,requestor:structuredClone(item.ticket.requestor)};

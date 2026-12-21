@@ -23,15 +23,27 @@ Work JSON can supply a requestor email, an actual due date, and the full Board �
 
 ## Timesheet and report instructions
 
+For a partially saved week, exclude verified time from the new file. If a ticket still needs completion, use a [status-only Multi-Day item](DAILY_JSON.md#complete-an-existing-ticket-without-entering-time). Review the ticket number and site before starting.
+
+If a stopped draft reports a billing mismatch, check that the open form belongs to that entry. Correct the Billable field to the requested choice and resume without manually saving. The helper leaves changed drafts open for review.
+
 For separate ConnectWise tickets, give each task its own item in the daily JSON. The ticket title also appears in the Daily Report. Use `endOfDayNotes` for report wording such as bracketed equipment moves. Put purchase links and quantities in `endOfDay.purchases` to list them at the bottom of the report.
 
 Open **Multi-Ticket (Timesheets and Reports)**, load JSON, validate it, and review the preview before running. Example files are available inside the helper. JSON works with any agent that can produce it.
 
 Preview and copy the Daily Report before submitting, or build it from verified saved work afterward. Reports can include inventory, document-camera findings, purchases, and arrival/departure times. Lunch and Payroll Wrap stay out of the report. Set `omitFromEod: true` on an item to exclude it while keeping its ticket and time.
 
+The first row centers the report title across all four columns. If the subject omits the date, the helper adds it on the same line. Copy with formatting to keep the merged row in your email.
+
 Report-only rows can show work separately without creating another ticket or time entry. A stopped run can leave the verified report incomplete; review it before sending.
 
 ## Rake instructions
+
+Select **Include IIQ replies as an Internal ticket note** before scanning to collect responses from everyone in the displayed IIQ timeline. Open **Preview IIQ ticket history** on each ticket to review the exact text. The latest new reply appears first with its author and timestamp. Earlier new replies follow under **IIQ Ticket History** in reverse chronological order. Status events and attachments are excluded.
+
+Clear **Add Internal note** for a status-only change. Choose the current CW status to add only the note. Apply saves one note per selected ticket, checks it after reload and then applies any status change. This adds no time and selects no email recipients. The local preview contains conversation text. Copied diagnostics omit that text.
+
+If Rake cannot confirm an earlier note Save, inspect the Internal tab before continuing. It will check the saved note again without sending another Save. If the timeline is incomplete or the note controls are unavailable, review the ticket and rescan.
 
 Select signed-in IIQ and CW tabs. Use a CW Service Board with its top filters set to **View All**, enter your Resources pattern, such as `*your-login*`, and scan. Review the proposed changes before applying them.
 
@@ -54,6 +66,17 @@ A blank New Ticket can be dismissed only when its defaults match the stopped pla
 Use **Delete validated run** for an unused validation. Use **Delete from history** for an older stopped or completed run; its evidence stays available to reports and duplicate checks. **Undo last deletion** restores it. Neither action deletes CW tickets or time records.
 
 ## Run controls
+
+The pre-run review becomes the live ticket list when you start. The target under each title is the requested ConnectWise status. The right side shows the current step or the verified ticket number and status. You can keep a ticket expanded while the run advances.
+
+| Card | Meaning |
+| --- | --- |
+| White · Ready | Review the plan before starting. |
+| Gray · Queued | Waiting for its turn. |
+| Yellow · Working | The helper is processing this ticket. |
+| Green · Passed | The helper verified the ticket and its planned time entries. |
+| Orange · Deferred | Auto-retry will revisit a temporary initial search failure after the other tickets. |
+| Red · Stopped | The run halted on this ticket. Check the step and logs before resuming. |
 
 **Stop run** finishes the current time entry/save and verification before stopping. **Cancel action** stops at the next safe checkpoint; a Save already underway finishes verification first. Neither control clears an uncertain write.
 

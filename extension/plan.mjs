@@ -261,10 +261,20 @@ export function planWeek(input, settings) {
     if (item.timeEntry !== undefined) {
       throw new Error(`Item ${itemIndex + 1}: use timeEntries for a week.`);
     }
-    if (!Array.isArray(item.timeEntries) || !item.timeEntries.length) {
+    if (item.statusOnly !== undefined && typeof item.statusOnly !== 'boolean') throw new Error('statusOnly must be a boolean.');
+    if (item.statusOnly && (!multiDay || !item.existingTicketId || !/^T-\d+$/.test(clean(item.titleContains))
+        || !clean(item.site) || item.finalStatus !== 'Completed' || !Array.isArray(item.timeEntries) || item.timeEntries.length
+        || item.requestor || item.classification || item.dueDate)) {
+      throw new Error('Status-only completion requires Multi-Day JSON, CW number, T-number, Site, Completed and an empty timeEntries array without quality edits.');
+    }
+    if (!Array.isArray(item.timeEntries) || (!item.timeEntries.length && !item.statusOnly)) {
       throw new Error(`Item ${itemIndex + 1} requires at least one time entry.`);
     }
     const base = planWorkItem(item, settings);
+    if (item.statusOnly) {
+      base.completionRef = base.ticket.titleContains;
+      delete base.ticket.titleContains; // A status-only lookup may never fall back to creation.
+    }
     if (item.omitFromEod !== undefined && typeof item.omitFromEod !== 'boolean') throw new Error(`Item ${itemIndex + 1}: omitFromEod must be a boolean.`);
     if(item.reportStatus!==undefined && (typeof item.reportStatus!=='string' || !item.reportStatus.trim() || item.reportStatus.trim().length>80))throw new Error(`Item ${itemIndex + 1}: reportStatus must be nonempty text up to 80 characters.`);
     const issueRecordId = clean(item.recordId);
@@ -316,7 +326,9 @@ export function planWeek(input, settings) {
     return { ...ticket, completedStatus: item.finalStatus || ticket.completedStatus, recordId: issueRecordId || null, context: item.context || null,
       sourceRecordIds, timeEntries, reportStatus:clean(item.reportStatus), omitFromEod: item.omitFromEod === true, requiresTimeEntryDetails: false };
   });
-  const steps = tickets.flatMap((ticket, ticketIndex) => [
+  const steps = tickets.flatMap((ticket, ticketIndex) => ticket.completionRef ? [
+    { action: 'verify-and-complete-existing-ticket', ticketIndex, ticketId:ticket.existingTicketId, reference:ticket.completionRef }
+  ] : [
     { action: ticket.action, ticketIndex },
     { action: 'set-ticket-owner-and-verify', ticketIndex, owner: ticket.ticket.owner },
     { action: 'set-ticket-working-and-verify', ticketIndex, status: ticket.ticket.status },

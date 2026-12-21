@@ -4,9 +4,7 @@ import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 const require=createRequire(import.meta.url);let chromium;try{({chromium}=require('playwright'));}catch{}
 const enabled=process.env.CW_BROWSER_TEST==='1'&&chromium;
-test('runner survives reload after save, resumes without duplicate and edits combined Daily Report locally',{skip:!enabled},async()=>{
- const browser=await chromium.launch({executablePath:'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',headless:true});
- try{
+async function fixture(browser){
  const page=await browser.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.route('https://helper.test/**',route=>{const path=new URL(route.request().url()).pathname.slice(1);try{route.fulfill({body:readFileSync(new URL('../extension/'+path,import.meta.url)),contentType:path.endsWith('.html')?'text/html':path.endsWith('.css')?'text/css':path.endsWith('.svg')?'image/svg+xml':'text/javascript'});}catch{route.fulfill({status:404,body:''});}});
  await page.addInitScript(()=>{
@@ -41,7 +39,14 @@ test('runner survives reload after save, resumes without duplicate and edits com
  }}};
  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{async write(items){window.copied=await items[0].getType('text/html').then(blob=>blob.text());},async writeText(text){window.copied=text;}}});
  });
- await page.goto('https://helper.test/runner.html#source=upload&jobId=00000000-0000-0000-0000-000000000001');
+ return {page,errors};
+}
+const upload='https://helper.test/runner.html#source=upload&jobId=00000000-0000-0000-0000-000000000001';
+test('runner survives reload after save, resumes without duplicate and edits combined Daily Report locally',{skip:!enabled},async()=>{
+ const browser=await chromium.launch({executablePath:'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',headless:true});
+ try{
+ const {page,errors}=await fixture(browser);
+ await page.goto(upload);
  await page.waitForFunction(()=>!document.getElementById('start-run').hidden);
  assert.match(await page.locator('#review').textContent(),/Billing: ConnectWise default/);
  await page.waitForFunction(()=>document.querySelectorAll('#run-mascot .carlton-frame').length===11);
@@ -62,6 +67,8 @@ test('runner survives reload after save, resumes without duplicate and edits com
  assert.equal(await page.locator('[data-mascot-label]').textContent(),'Working...');
  await page.screenshot({path:'.local/runner-carlton-working.png',fullPage:true});
  await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('Run stopped.'));
+ assert.equal(await page.locator('.review-ticket').getAttribute('data-state'),'stopped');
+ assert.match(await page.locator('.review-live').innerText(),/Verifying saved time/);
  assert.equal(await page.locator('[data-mascot-label]').textContent(),'Stopped');
  assert.equal(await page.locator('#run-mascot').getAttribute('data-state'),'stopped');
  await page.screenshot({path:'.local/runner-carlton-stopped.png',fullPage:true});
@@ -69,6 +76,7 @@ test('runner survives reload after save, resumes without duplicate and edits com
  const savedUrl=page.url();assert.match(savedUrl,/source=history/);
  await page.evaluate(()=>{const state=JSON.parse(localStorage.getItem('test-state'));state.liveTabs=[8,9];localStorage.setItem('test-state',JSON.stringify(state));});
  await page.reload();await page.waitForFunction(()=>!document.getElementById('start-run-top').hidden);
+ assert.equal(await page.locator('.review-ticket').getAttribute('data-state'),'stopped');
  await page.waitForFunction(()=>document.querySelectorAll('#connectwise-tab option').length===3);
  assert.equal(await page.locator('#connectwise-tab').inputValue(),'');
  const evidenceBefore=await page.evaluate(()=>Object.entries(JSON.parse(localStorage.getItem('test-state'))).find(([k])=>k.startsWith('runHistory:'))[1].evidence);
@@ -78,6 +86,7 @@ test('runner survives reload after save, resumes without duplicate and edits com
  assert.equal(await page.locator('#start-run-top').textContent(),await page.locator('#start-run').textContent());
  await page.locator('#start-run-top').click();
  await page.waitForFunction(()=>document.getElementById('status').textContent.startsWith('Run saved and verified.'));
+ assert.equal(await page.locator('.review-ticket').getAttribute('data-state'),'passed');
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('test-state')).saves),1);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('test-state')).lastBrowserTab),9);
  await page.waitForFunction(()=>document.querySelector('#run-mascot').dataset.state==='completed');
@@ -104,6 +113,61 @@ test('runner survives reload after save, resumes without duplicate and edits com
  assert.ok(failedCopy.results[0].entries[0].status.endsWith('_verified'));
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('test-state')).saves),1);
  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
+
+test('review cards show live search deferral, progress and retry without losing expanded details',{skip:!enabled},async()=>{
+ const browser=await chromium.launch({executablePath:'C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe',headless:true});
+ try{
+  const {page,errors}=await fixture(browser);
+  await page.goto(upload);
+  await page.waitForSelector('#start-run');
+  await page.evaluate(async()=>{
+   const data=await chrome.storage.local.get(null);
+   const {plan}=Object.entries(data).find(([key])=>key.startsWith('runHistory:'))[1];
+   const names=['Classroom projector','Printer maintenance','Chromebook cart','Monitor setup'];
+   const times=['08:00','08:15','08:30','08:45','09:00'];
+   plan.tickets=names.map((name,i)=>({...plan.tickets[0],recordId:String(i),ticket:{...plan.tickets[0].ticket,summary:name},
+    timeEntries:[{...plan.tickets[0].timeEntries[0],start:times[i],end:times[i+1]}]}));
+   await chrome.storage.local.set({'weeklyJob:00000000-0000-0000-0000-000000000002':plan,runOptions:{autoRetry:true,retryLimit:1,sounds:false}});
+  });
+  await page.goto(upload.slice(0,-1)+'2');
+  await page.reload();
+  await page.waitForSelector('#start-run');
+  await page.evaluate(()=>{
+   const send=chrome.runtime.sendMessage;
+   window.searches=[];
+   chrome.runtime.sendMessage=async msg=>{
+    if(msg.action==='findTickets'){
+     const title=msg.ticket.summary;
+     window.searches.push(title);
+     if(window.searches.length===1)return {ok:false,error:'Search timed out while loading'};
+     if(window.searches.length===3)await new Promise(resolve=>window.finishSearch=resolve);
+     return {ok:true,matches:[{ticketId:100+window.searches.length}]};
+    }
+    if(msg.action==='findTimeEntries')return {ok:true,matches:[{billable:'B'}]};
+    return send(msg);
+   };
+  });
+  const states=()=>page.locator('.review-ticket').evaluateAll(cards=>cards.map(c=>c.dataset.state));
+  assert.equal(await page.locator('#progress').count(),0);
+  assert.deepEqual(await states(),Array(4).fill('ready'));
+  await page.locator('.review-ticket summary').first().click();
+  await page.locator('#start-run').click();
+  await page.waitForFunction(()=>!!window.finishSearch);
+  assert.deepEqual(await states(),['deferred','passed','working','queued']);
+  assert.equal(await page.locator('.review-ticket').first().evaluate(el=>el.open),true);
+  assert.equal(await page.locator('#review-count').innerText(),'1 of 4 passed');
+  const colors=await page.locator('.review-ticket').evaluateAll(cards=>cards.map(c=>getComputedStyle(c).backgroundColor));
+  assert.deepEqual(colors,['rgb(255, 228, 200)','rgb(226, 248, 234)','rgb(255, 246, 188)','rgb(238, 240, 243)']);
+  await page.locator('.review-ticket summary').first().click();
+  await page.locator('#review').screenshot({path:'.local/runner-ticket-progress.png'});
+  await page.evaluate(()=>window.finishSearch());
+  await page.waitForSelector('#run-mascot[data-state=completed]');
+  assert.deepEqual(await states(),Array(4).fill('passed'));
+  assert.equal(await page.locator('#review-count').innerText(),'4 of 4 passed');
+  assert.deepEqual(await page.evaluate(()=>window.searches),['Classroom projector','Printer maintenance','Chromebook cart','Monitor setup','Classroom projector']);
+  assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
 
